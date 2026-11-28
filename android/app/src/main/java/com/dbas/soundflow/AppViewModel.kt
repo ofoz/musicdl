@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dbas.soundflow.data.Api
+import com.dbas.soundflow.data.BASE_URL
 import com.dbas.soundflow.data.Playlist
 import com.dbas.soundflow.data.PlaylistParseResult
 import com.dbas.soundflow.data.PlaylistStore
@@ -130,10 +131,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val tokenPart = text.split("#sync=").getOrNull(1)?.split("&")?.firstOrNull()?.trim() ?: ""
             val base = if (text.startsWith("http")) {
                 text.split("#sync=")[0].trimEnd('/')
-            } else Api.BASE_URL
+            } else BASE_URL
             base to tokenPart
         } else {
-            Api.BASE_URL to text
+            BASE_URL to text
         }
         if (token.isEmpty()) {
             _syncMessage.value = "二维码或链接中未找到同步码（#sync=）"
