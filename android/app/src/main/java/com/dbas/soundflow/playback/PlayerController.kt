@@ -23,66 +23,85 @@ data class PlayerState(
 )
 
 /**
- * 进程内 MediaController 封装：持有会话连接，向 UI 暴露状态流与控制方法。
+ * MediaController 封装：异步连接会话（严禁主线程阻塞等待），
+ * 连接前的播放请求会缓存，连接建立后自动执行。
  */
 class PlayerController(context: Context) {
 
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state
 
-    val controller: MediaController
+    private var controller: MediaController? = null
+    private var pendingQueue: Pair<List<Track>, Int>? = null
 
     init {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val future = MediaController.Builder(context, token).buildAsync()
-        controller = future.get()
+        future.addListener({
+            try {
+                val c = future.get()
+                controller = c
+                c.addListener(object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        _state.value = _state.value.copy(isPlaying = isPlaying)
+                    }
 
-        controller.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) {
-                _state.value = _state.value.copy(isPlaying = isPlaying)
-            }
+                    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        _state.value = _state.value.copy(
+                            currentTrack = mediaItem?.localConfiguration?.tag as? Track,
+                            positionMs = 0L,
+                            durationMs = c.duration.coerceAtLeast(0L)
+                        )
+                    }
 
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                _state.value = _state.value.copy(
-                    currentTrack = mediaItem?.localConfiguration?.tag as? Track,
-                    positionMs = 0L,
-                    durationMs = controller.duration.coerceAtLeast(0L)
-                )
+                    override fun onPlaybackStateChanged(playbackState: Int) {
+                        _state.value = _state.value.copy(
+                            durationMs = c.duration.coerceAtLeast(0L)
+                        )
+                    }
+                })
+                _state.value = _state.value.copy(queueSize = c.mediaItemCount)
+                // 执行连接前缓存的播放请求
+                pendingQueue?.let { (tracks, index) ->
+                    playQueue(tracks, index)
+                    pendingQueue = null
+                }
+            } catch (_: Exception) {
             }
-
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                _state.value = _state.value.copy(
-                    durationMs = controller.duration.coerceAtLeast(0L)
-                )
-            }
-        })
-        _state.value = _state.value.copy(queueSize = controller.mediaItemCount)
+        }, MoreExecutors.directExecutor())
     }
 
     /** 播放列表中的某首：整表入队，天然支持下一首/上一首 */
     fun playQueue(tracks: List<Track>, startIndex: Int) {
         if (tracks.isEmpty()) return
+        val c = controller
+        if (c == null) {
+            pendingQueue = tracks to startIndex
+            return
+        }
         val items = tracks.map { it.toMediaItem() }
-        controller.setMediaItems(items, startIndex.coerceIn(0, items.size - 1), 0L)
-        controller.prepare()
-        controller.play()
+        c.setMediaItems(items, startIndex.coerceIn(0, items.size - 1), 0L)
+        c.prepare()
+        c.play()
         _state.value = _state.value.copy(queueSize = items.size)
     }
 
     fun toggle() {
-        if (controller.isPlaying) controller.pause() else controller.play()
+        val c = controller ?: return
+        if (c.isPlaying) c.pause() else c.play()
     }
 
-    fun next() = controller.seekToNextMediaItem()
-    fun prev() = controller.seekToPreviousMediaItem()
+    fun next() = controller?.seekToNextMediaItem()
+    fun prev() = controller?.seekToPreviousMediaItem()
 
-    fun seekTo(positionMs: Long) = controller.seekTo(positionMs)
+    fun seekTo(positionMs: Long) = controller?.seekTo(positionMs)
 
     /** 实时进度（UI 轮询用） */
-    fun currentPositionMs(): Long = controller.currentPosition.coerceAtLeast(0L)
+    fun currentPositionMs(): Long = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
 
     fun release() {
-        runCatching { controller.release() }
+        controller?.let { runCatching { it.release() } }
+        controller = null
     }
 
     private fun Track.toMediaItem(): MediaItem {
@@ -90,7 +109,7 @@ class PlayerController(context: Context) {
             .setTitle(songName)
             .setArtist(singers)
             .setAlbumTitle(album.ifEmpty { sourceLabel })
-            .setArtworkUri(Api.absolute(coverUrl).let { android.net.Uri.parse(it) })
+            .setArtworkUri(android.net.Uri.parse(Api.absolute(coverUrl)))
             .build()
         return MediaItem.Builder()
             .setUri(Api.absolute(streamUrl))
