@@ -184,7 +184,7 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
                         var frameCount = 0
                         analysis.setAnalyzer(analyzerExecutor) { proxy ->
                             frameCount++
-                            if (frameCount % 20 == 1) {
+                            if (frameCount % 10 == 1) {
                                 onStatus("帧#$frameCount ${proxy.width}x${proxy.height} 解码中…")
                             }
                             analyzeFrame(reader, proxy, onStatus) { value ->
@@ -244,34 +244,41 @@ private fun analyzeFrame(
         val w = proxy.width
         val h = proxy.height
 
-        // 自行旋转 Y 平面（PlanarYUVLuminanceSource 不支持 rotate），
-        // 依次尝试 0°/90°/180°/270°，兼容传感器方向未转正的情况。
-        // ZXing 只读 Y 平面计算亮度，色度用零填充即可。
-        var yData = nv21.copyOf(ySize(w, h))
-        var cw = w
-        var ch = h
-        for (attempt in 0 until 4) {
-            if (attempt > 0) {
-                // 顺时针旋转 90°：宽高互换
-                yData = rotate90(yData, cw, ch)
-                val t = cw; cw = ch; ch = t
-            }
-            val full = ByteArray(cw * ch + 2 * (cw / 2) * (ch / 2))
-            System.arraycopy(yData, 0, full, 0, yData.size)
-            val source = PlanarYUVLuminanceSource(full, cw, ch, 0, 0, cw, ch, false)
-            try {
-                val result = reader.decode(BinaryBitmap(HybridBinarizer(source)))
-                onResult(result.text)
-                return
-            } catch (_: NotFoundException) {
-                reader.reset()
-            }
+        // CameraX 已按屏幕方向转正输出，先按原方向解码（最快路径）；
+        // 未命中再顺时针旋转 90° 兜底一次，避免方向异常时扫不到。
+        var text = decodeYPlane(nv21, w, h, reader)
+        if (text == null) {
+            val rotated = rotate90(nv21.copyOf(ySize(w, h)), w, h)
+            text = decodeYPlane(rotated, h, w, reader)
         }
-        reader.reset()
+        if (text != null) {
+            onResult(text)
+        }
     } catch (e: Exception) {
         onStatus("解码异常: ${e.javaClass.simpleName}: ${e.message}")
     } finally {
         proxy.close()
+    }
+}
+
+/** 对 Y 平面数据做一次 ZXing 解码，未命中返回 null */
+private fun decodeYPlane(
+    yData: ByteArray,
+    width: Int,
+    height: Int,
+    reader: MultiFormatReader
+): String? {
+    return try {
+        // ZXing 只读 Y 平面计算亮度，色度区零填充即可
+        val full = ByteArray(width * height + 2 * (width / 2) * (height / 2))
+        System.arraycopy(yData, 0, full, 0, yData.size)
+        val source = PlanarYUVLuminanceSource(full, width, height, 0, 0, width, height, false)
+        val result = reader.decode(BinaryBitmap(HybridBinarizer(source)))
+        result.text
+    } catch (_: NotFoundException) {
+        null
+    } finally {
+        reader.reset()
     }
 }
 
