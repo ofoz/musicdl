@@ -1,6 +1,7 @@
 package com.dbas.soundflow.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
@@ -261,7 +263,7 @@ private fun PlaylistCard(
                 }
                 IconButton(onClick = onPlay) {
                     Icon(
-                        androidx.compose.material.icons.Icons.Rounded.PlayArrow, "播放全部",
+                        Icons.Rounded.PlayArrow, "播放全部",
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -306,7 +308,7 @@ private fun PlaylistCard(
                             }
                             IconButton(onClick = { onPlayIndex(i) }) {
                                 Icon(
-                                    androidx.compose.material.icons.Icons.Rounded.PlayArrow, "播放",
+                                    Icons.Rounded.PlayArrow, "播放",
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
