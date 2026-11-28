@@ -16,7 +16,21 @@ android {
         versionName "2.0.0"
     }
 
+    signingConfigs {
+        debug {
+            // 固定签名：跨 CI 运行可覆盖安装，不清除应用数据
+            storeFile rootProject.file("debug.keystore")
+            storeType "PKCS12"
+            storePassword "android"
+            keyAlias "soundflow"
+            keyPassword "android"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
         }

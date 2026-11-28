@@ -225,19 +225,30 @@ private fun analyzeFrame(
     }
     try {
         val nv21 = proxy.toNv21()
-        val source = PlanarYUVLuminanceSource(
-            nv21, proxy.width, proxy.height, 0, 0, proxy.width, proxy.height, false
-        )
-        // 依次尝试 0°/90°/180°/270°，兼容传感器方向未转正的情况
-        var bitmap = BinaryBitmap(HybridBinarizer(source))
+        val w = proxy.width
+        val h = proxy.height
+
+        // 自行旋转 Y 平面（PlanarYUVLuminanceSource 不支持 rotate），
+        // 依次尝试 0°/90°/180°/270°，兼容传感器方向未转正的情况。
+        // ZXing 只读 Y 平面计算亮度，色度用零填充即可。
+        var yData = nv21.copyOf(ySize(w, h))
+        var cw = w
+        var ch = h
         for (attempt in 0 until 4) {
+            if (attempt > 0) {
+                // 顺时针旋转 90°：宽高互换
+                yData = rotate90(yData, cw, ch)
+                val t = cw; cw = ch; ch = t
+            }
+            val full = ByteArray(cw * ch + 2 * (cw / 2) * (ch / 2))
+            System.arraycopy(yData, 0, full, 0, yData.size)
+            val source = PlanarYUVLuminanceSource(full, cw, ch, 0, 0, cw, ch, false)
             try {
-                val result = reader.decode(bitmap)
+                val result = reader.decode(BinaryBitmap(HybridBinarizer(source)))
                 onResult(result.text)
                 return
             } catch (_: NotFoundException) {
                 reader.reset()
-                bitmap = bitmap.rotateCounterClockwise()
             }
         }
         reader.reset()
@@ -246,6 +257,20 @@ private fun analyzeFrame(
     } finally {
         proxy.close()
     }
+}
+
+private fun ySize(w: Int, h: Int) = w * h
+
+/** Y 平面顺时针旋转 90°（宽高互换） */
+private fun rotate90(y: ByteArray, w: Int, h: Int): ByteArray {
+    val dst = ByteArray(w * h)
+    for (r in 0 until h) {
+        for (c in 0 until w) {
+            // dst[c][h-1-r] = src[r][c]，dst 尺寸为 h 行 x w 列（宽 h，高 w）
+            dst[c * h + (h - 1 - r)] = y[r * w + c]
+        }
+    }
+    return dst
 }
 
 /** CameraX YUV_420_888 → NV21（严格处理 rowStride / pixelStride） */
