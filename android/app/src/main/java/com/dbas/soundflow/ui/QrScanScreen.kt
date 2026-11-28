@@ -152,10 +152,10 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit) {
                     analysis.setAnalyzer(analyzerExecutor) { proxy ->
                         frameCount++
                         if (frameCount % 60 == 1) {
-                            android.util.Log.i("QrScan", "analyzing frame #$frameCount ${proxy.width}x${proxy.height}")
+                            android.util.Log.w("QrScan", "analyzing frame #$frameCount ${proxy.width}x${proxy.height}")
                         }
                         analyzeFrame(reader, proxy) { value ->
-                            android.util.Log.i("QrScan", "detected: $value")
+                            android.util.Log.w("QrScan", "detected: $value")
                             if (!handled) {
                                 handled = true
                                 onQrFound(value)
@@ -166,7 +166,7 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit) {
                     provider.bindToLifecycle(
                         lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
                     )
-                    android.util.Log.i("QrScan", "camera bound (preview+analysis)")
+                    android.util.Log.w("QrScan", "camera bound (preview+analysis)")
                 } catch (e: Exception) {
                     android.util.Log.e("QrScan", "camera bind failed", e)
                 }
@@ -192,14 +192,21 @@ private fun analyzeFrame(
         val source = PlanarYUVLuminanceSource(
             nv21, proxy.width, proxy.height, 0, 0, proxy.width, proxy.height, false
         )
-        val result = reader.decode(BinaryBitmap(HybridBinarizer(source)))
-        val text = result.text
+        // 依次尝试 0°/90°/180°/270°，兼容传感器方向未转正的情况
+        var bitmap = BinaryBitmap(HybridBinarizer(source))
+        for (attempt in 0 until 4) {
+            try {
+                val result = reader.decode(bitmap)
+                onResult(result.text)
+                return
+            } catch (_: NotFoundException) {
+                reader.reset()
+                bitmap = bitmap.rotateCounterClockwise()
+            }
+        }
         reader.reset()
-        if (!text.isNullOrEmpty()) onResult(text)
-    } catch (_: NotFoundException) {
-        // 本帧无二维码，继续下一帧
     } catch (_: Exception) {
-        // 解码异常，忽略
+        // 解码异常，忽略本帧
     } finally {
         proxy.close()
     }
