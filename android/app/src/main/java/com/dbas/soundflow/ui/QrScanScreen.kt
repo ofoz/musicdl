@@ -8,6 +8,8 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -142,7 +144,12 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
     val reader = remember {
         MultiFormatReader().apply {
-            setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
+            setHints(
+                mapOf(
+                    DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE),
+                    DecodeHintType.TRY_HARDER to true
+                )
+            )
         }
     }
     var handled by remember { mutableStateOf(false) }
@@ -163,13 +170,22 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
                         val analysis = ImageAnalysis.Builder()
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                             .setOutputImageRotationEnabled(true) // 输出已转正的帧，免除自行旋转
-                            .setTargetResolution(android.util.Size(1280, 720))
+                            .setResolutionSelector(
+                                ResolutionSelector.Builder()
+                                    .setResolutionStrategy(
+                                        ResolutionStrategy(
+                                            android.util.Size(1920, 1080),
+                                            ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                                        )
+                                    )
+                                    .build()
+                            )
                             .build()
                         var frameCount = 0
                         analysis.setAnalyzer(analyzerExecutor) { proxy ->
                             frameCount++
                             if (frameCount % 20 == 1) {
-                                onStatus("帧#$frameCount ${proxy.width}x${proxy.height} 格式${proxy.format}")
+                                onStatus("帧#$frameCount ${proxy.width}x${proxy.height} 解码中…")
                             }
                             analyzeFrame(reader, proxy, onStatus) { value ->
                                 if (!handled) {
