@@ -1,0 +1,153 @@
+package com.dbas.soundflow.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
+
+/** 后端地址（已部署服务器） */
+const val BASE_URL = "https://music.dbas.fun"
+
+object Api {
+
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    /** SSE 需要关闭读超时 */
+    private val sseClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(0, TimeUnit.MILLISECONDS)
+        .build()
+
+    fun absolute(url: String): String = when {
+        url.startsWith("http") -> url
+        url.startsWith("/") -> BASE_URL + url
+        else -> "$BASE_URL/$url"
+    }
+
+    /** 音源列表 */
+    suspend fun sources(): List<Source> = withContext(Dispatchers.IO) {
+        runCatching {
+            val resp = client.newCall(
+                Request.Builder().url("$BASE_URL/api/sources").build()
+            ).execute()
+            resp.use { r ->
+                val body = r.body?.string() ?: return@runCatching emptyList()
+                json.decodeFromString<SourcesResponse>(body).sources
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /** SSE 流式搜索：逐条回调结果，直到 done */
+    fun searchStream(keyword: String, sources: List<String> = emptyList()): Flow<SseEvent> =
+        callbackFlow {
+            val urlBuilder = HttpUrlCompat.build("$BASE_URL/api/search/stream", mapOf(
+                "q" to keyword,
+                "sources" to sources.joinToString(",")
+            ))
+            val call = sseClient.newCall(Request.Builder().url(urlBuilder).build())
+
+            val thread = Thread {
+                try {
+                    call.execute().use { resp ->
+                        if (!resp.isSuccessful) {
+                            trySend(SseEvent.Error("搜索失败 HTTP ${resp.code}"))
+                            close()
+                            return@use
+                        }
+                        val src = resp.body!!.source()
+                        var event = ""
+                        while (true) {
+                            val line = src.readUtf8Line() ?: break
+                            when {
+                                line.startsWith("event: ") -> event = line.substring(7).trim()
+                                line.startsWith("data: ") -> {
+                                    val data = line.substring(6)
+                                    when (event) {
+                                        "result" -> runCatching {
+                                            json.decodeFromString<Track>(data)
+                                        }.onSuccess { trySend(SseEvent.Result(it)) }
+                                        "done" -> {
+                                            trySend(SseEvent.Done)
+                                            close()
+                                            return@use
+                                        }
+                                    }
+                                    event = ""
+                                }
+                            }
+                        }
+                        trySend(SseEvent.Done)
+                        close()
+                    }
+                } catch (e: Exception) {
+                    trySend(SseEvent.Error(e.message ?: "网络错误"))
+                    close()
+                }
+            }
+            thread.isDaemon = true
+            thread.start()
+
+            awaitClose { call.cancel() }
+        }
+
+    /** 解析第三方歌单链接 */
+    suspend fun parsePlaylist(url: String): PlaylistParseResult = withContext(Dispatchers.IO) {
+        runCatching {
+            val body = json.encodeToString(PlayUrlRequest(url.trim()))
+            val resp = client.newCall(
+                Request.Builder()
+                    .url("$BASE_URL/api/playlist/parse")
+                    .post(body.toRequestBody("application/json".toMediaType()))
+                    .build()
+            ).execute()
+            resp.use { r ->
+                json.decodeFromString<PlaylistParseResult>(r.body?.string() ?: "{}")
+            }
+        }.getOrElse { PlaylistParseResult(error = it.message ?: "解析失败") }
+    }
+
+    /** 扫码同步：通过短 token 拉取歌单配置 */
+    suspend fun syncGet(token: String): SyncGetResponse = withContext(Dispatchers.IO) {
+        runCatching {
+            val resp = client.newCall(
+                Request.Builder().url("$BASE_URL/api/sync/get/$token").build()
+            ).execute()
+            resp.use { r ->
+                json.decodeFromString<SyncGetResponse>(r.body?.string() ?: "{}")
+            }
+        }.getOrElse { SyncGetResponse(error = it.message ?: "同步失败") }
+    }
+
+    sealed class SseEvent {
+        data class Result(val track: Track) : SseEvent()
+        object Done : SseEvent()
+        data class Error(val message: String) : SseEvent()
+    }
+}
+
+@Serializable
+private class SourcesResponse(val sources: List<Source> = emptyList())
+
+/** java.net.URLEncoder 的简单封装（避免 import 冲突） */
+private object HttpUrlCompat {
+    fun build(base: String, params: Map<String, String>): String {
+        val query = params.entries
+            .filter { it.value.isNotEmpty() }
+            .joinToString("&") {
+                "${java.net.URLEncoder.encode(it.key, "UTF-8")}=${java.net.URLEncoder.encode(it.value, "UTF-8")}"
+            }
+        return if (query.isEmpty()) base else "$base?$query"
+    }
+}

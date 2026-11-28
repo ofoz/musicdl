@@ -1,0 +1,79 @@
+package com.dbas.soundflow.data
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+
+/** 音源信息 */
+@Serializable
+data class Source(
+    val id: String = "",
+    val label: String = "",
+    val short: String = "",
+    val category: String = "",
+    @kotlinx.serialization.SerialName("default") val isDefault: Boolean = false
+)
+
+/** 曲目（搜索结果 / 歌单曲目通用结构，字段与后端 track_to_payload 对齐） */
+@Serializable
+data class Track(
+    val token: String = "",
+    val source: String = "",
+    @kotlinx.serialization.SerialName("source_label") val sourceLabel: String = "",
+    @kotlinx.serialization.SerialName("source_short") val sourceShort: String = "",
+    @kotlinx.serialization.SerialName("song_name") val songName: String = "未知曲目",
+    val singers: String = "未知艺人",
+    val album: String = "",
+    val duration: String = "",
+    @kotlinx.serialization.SerialName("file_size") val fileSize: String = "",
+    val ext: String = "mp3",
+    val lossless: Boolean = false,
+    @kotlinx.serialization.SerialName("quality_type") val qualityType: String = "",
+    @kotlinx.serialization.SerialName("quality_label") val qualityLabel: String = "",
+    val identifier: String = "",
+    @kotlinx.serialization.SerialName("cover_url") val coverUrl: String = "",
+    @kotlinx.serialization.SerialName("has_lyric") val hasLyric: Boolean = false,
+    val lyric: String = "",
+    @kotlinx.serialization.SerialName("stream_url") val streamUrl: String = "",
+    @kotlinx.serialization.SerialName("download_url") val downloadUrl: String = ""
+)
+
+/** 歌单 */
+@Serializable
+data class Playlist(
+    val name: String,
+    val tracks: List<Track> = emptyList()
+)
+
+/** 第三方歌单解析结果 */
+@Serializable
+data class PlaylistParseResult(
+    val source: String = "",
+    @kotlinx.serialization.SerialName("source_label") val sourceLabel: String = "",
+    val title: String = "",
+    val count: Int = 0,
+    val tracks: List<Track> = emptyList(),
+    val error: String? = null
+)
+
+/** 第三方歌单解析请求体 */
+@Serializable
+data class PlayUrlRequest(val url: String)
+
+/** 扫码同步数据（网页端 getFullBackupPayload 的结构） */
+@Serializable
+data class SyncPayload(
+    val playlists: List<Playlist> = emptyList()
+)
+
+@Serializable
+data class SyncGetResponse(
+    val success: Boolean = false,
+    val data: SyncPayload? = null,
+    val error: String? = null
+)
+
+val AppJson = Json {
+    ignoreUnknownKeys = true
+    isLenient = true
+    coerceInputValues = true
+}
