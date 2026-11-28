@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><script src="jsQR.min.js"></script></head>
+<body>
+<canvas id="c"></canvas>
+<script>
+  // 与 web 端 scanVideoFrame 完全一致的解码参数
+  var ctx = document.getElementById('c').getContext('2d', { willReadFrequently: true });
+  function decodeFromBase64(b64) {
+    try {
+      var img = new Image();
+      img.onload = function() {
+        var w = img.width, h = img.height;
+        ctx.canvas.width = w;
+        ctx.canvas.height = h;
+        ctx.drawImage(img, 0, 0, w, h);
+        var imageData = ctx.getImageData(0, 0, w, h);
+        var code = jsQR(imageData.data, imageData.width, imageData.height, {
+          inversionAttempts: 'dontInvert'
+        });
+        if (code && code.data) {
+          AndroidBridge.onResult(code.data);
+        } else {
+          AndroidBridge.onMiss();
+        }
+      };
+      img.onerror = function() { AndroidBridge.onMiss(); };
+      img.src = 'data:image/jpeg;base64,' + b64;
+    } catch (e) {
+      AndroidBridge.onMiss();
+    }
+  }
+</script>
+</body>
+</html>

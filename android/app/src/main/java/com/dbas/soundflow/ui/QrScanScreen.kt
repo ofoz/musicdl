@@ -2,6 +2,14 @@ package com.dbas.soundflow.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.ImageFormat
+import android.graphics.Rect
+import android.graphics.YuvImage
+import android.os.Handler
+import android.os.Looper
+import android.util.Base64
+import android.webkit.JavascriptInterface
+import android.webkit.WebView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -28,6 +36,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,11 +58,15 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * 全屏扫码页：识别网页端生成的歌单同步二维码（附手动粘贴兜底）。
- * 解码使用 ZXing 纯 Java 实现，不依赖 Google Play Services。
+ * 双引擎解码：
+ *  1. ZXing 纯 Java 快路径（无 GMS 依赖，画质良好时立即命中）
+ *  2. 内嵌离屏 WebView 运行 web 端同款 jsQR（与网页扫码解码完全一致，画质临界时兜底）
  */
 @Composable
 fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
@@ -140,12 +153,55 @@ fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
     }
 }
 
+/** JS 桥：离屏 WebView 里的 jsQR 解码结果回传 */
+private class JsBridge(
+    private val onResult: (String) -> Unit,
+    private val onMiss: () -> Unit
+) {
+    @JavascriptInterface
+    fun onResult(value: String) = onResult(value)
+
+    @JavascriptInterface
+    fun onMiss() = onMiss()
+}
+
 @Composable
 private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
-    val reader = remember {
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    val handled = remember { AtomicBoolean(false) }
+    var cameraRef by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+    var torchOn by remember { mutableStateOf(false) }
+
+    val deliver: (String) -> Unit = remember(onQrFound) {
+        { value ->
+            if (handled.compareAndSet(false, true)) {
+                mainHandler.post { onQrFound(value) }
+            }
+        }
+    }
+
+    // 离屏 WebView：运行 web 端同款 jsQR 解码器
+    val qrWebView = remember {
+        WebView(context).apply {
+            settings.javaScriptEnabled = true
+            settings.allowFileAccess = true
+            addJavascriptInterface(
+                JsBridge(onResult = deliver, onMiss = {}),
+                "AndroidBridge"
+            )
+            val html = context.assets.open("qr_decoder.html").bufferedReader().use { it.readText() }
+            loadDataWithBaseURL("file:///android_asset/", html, "text/html", "utf-8", null)
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { qrWebView.destroy() }
+    }
+
+    val zxingReader = remember {
         MultiFormatReader().apply {
             setHints(
                 mapOf(
@@ -155,10 +211,6 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
             )
         }
     }
-    var handled by remember { mutableStateOf(false) }
-    var cameraRef by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
-    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
-    var torchOn by remember { mutableStateOf(false) }
 
     Box {
         AndroidView(
@@ -194,15 +246,37 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
                             if (frameCount % 10 == 1) {
                                 onStatus("帧#$frameCount ${proxy.width}x${proxy.height} 解码中…")
                             }
-                            // 第 3/60 帧导出原始数据供离线诊断（对比对焦收敛前后画质）
-                            if (frameCount == 3 || frameCount == 60) {
-                                dumpFrame(ctx, proxy, onStatus, frameCount)
-                            }
-                            analyzeFrame(reader, proxy, onStatus) { value ->
-                                if (!handled) {
-                                    handled = true
-                                    onQrFound(value)
+                            try {
+                                val nv21 = proxy.toNv21()
+                                val w = proxy.width
+                                val h = proxy.height
+                                // 1) ZXing 快路径：原方向 + 90° 兜底
+                                var text = decodeYPlane(nv21, w, h, zxingReader)
+                                if (text == null) {
+                                    val rotated = rotate90(nv21.copyOf(ySize(w, h)), w, h)
+                                    text = decodeYPlane(rotated, h, w, zxingReader)
                                 }
+                                if (text != null) {
+                                    deliver(text)
+                                } else if (frameCount % 2 == 0) {
+                                    // 2) jsQR 重路径（与 web 端一致的解码器）：每 2 帧送一帧
+                                    val yuv = YuvImage(nv21, ImageFormat.NV21, w, h, null)
+                                    val baos = ByteArrayOutputStream()
+                                    yuv.compressToJpeg(Rect(0, 0, w, h), 75, baos)
+                                    val b64 = Base64.encodeToString(baos.toByteArray(), Base64.NO_WRAP)
+                                    mainHandler.post {
+                                        try {
+                                            qrWebView.evaluateJavascript(
+                                                "decodeFromBase64('$b64')", null
+                                            )
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                }
+                            } catch (e: Exception) {
+                                onStatus("解码异常: ${e.javaClass.simpleName}: ${e.message}")
+                            } finally {
+                                proxy.close()
                             }
                         }
                         provider.unbindAll()
@@ -251,60 +325,6 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
     }
 }
 
-/** 把第 N 帧的 NV21 原样导出到 cacheDir，供 adb 取出离线分析 */
-private fun dumpFrame(
-    ctx: android.content.Context,
-    proxy: ImageProxy,
-    onStatus: (String) -> Unit,
-    frameNo: Int
-) {
-    try {
-        val nv21 = proxy.toNv21()
-        val out = java.io.File(ctx.cacheDir, "frame_dump_$frameNo.yuv")
-        java.io.FileOutputStream(out).use { fos ->
-            fos.write("${proxy.width} ${proxy.height}\n".toByteArray())
-            fos.write(nv21)
-        }
-        onStatus("已导出采样帧#$frameNo ${proxy.width}x${proxy.height}")
-    } catch (e: Exception) {
-        onStatus("导出失败: ${e.message}")
-    }
-}
-
-private fun analyzeFrame(
-    reader: MultiFormatReader,
-    proxy: ImageProxy,
-    onStatus: (String) -> Unit,
-    onResult: (String) -> Unit
-) {
-    val mediaImage = proxy.image
-    if (mediaImage == null) {
-        onStatus("帧 image=null")
-        proxy.close()
-        return
-    }
-    try {
-        val nv21 = proxy.toNv21()
-        val w = proxy.width
-        val h = proxy.height
-
-        // CameraX 已按屏幕方向转正输出，先按原方向解码（最快路径）；
-        // 未命中再顺时针旋转 90° 兜底一次，避免方向异常时扫不到。
-        var text = decodeYPlane(nv21, w, h, reader)
-        if (text == null) {
-            val rotated = rotate90(nv21.copyOf(ySize(w, h)), w, h)
-            text = decodeYPlane(rotated, h, w, reader)
-        }
-        if (text != null) {
-            onResult(text)
-        }
-    } catch (e: Exception) {
-        onStatus("解码异常: ${e.javaClass.simpleName}: ${e.message}")
-    } finally {
-        proxy.close()
-    }
-}
-
 /** 对 Y 平面数据做一次 ZXing 解码，未命中返回 null */
 private fun decodeYPlane(
     yData: ByteArray,
@@ -326,8 +346,6 @@ private fun decodeYPlane(
     }
 }
 
-private fun ySize(w: Int, h: Int) = w * h
-
 /** Y 平面顺时针旋转 90°（宽高互换） */
 private fun rotate90(y: ByteArray, w: Int, h: Int): ByteArray {
     val dst = ByteArray(w * h)
@@ -339,6 +357,8 @@ private fun rotate90(y: ByteArray, w: Int, h: Int): ByteArray {
     }
     return dst
 }
+
+private fun ySize(w: Int, h: Int) = w * h
 
 /** CameraX YUV_420_888 → NV21（严格处理 rowStride / pixelStride） */
 private fun ImageProxy.toNv21(): ByteArray {
