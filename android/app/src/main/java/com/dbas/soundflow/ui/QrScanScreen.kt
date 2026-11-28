@@ -135,9 +135,16 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit) {
                     val scanner = BarcodeScanning.getClient()
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setTargetResolution(android.util.Size(1280, 720))
                         .build()
+                    var frameCount = 0
                     analysis.setAnalyzer(analyzerExecutor) { proxy ->
+                        frameCount++
+                        if (frameCount % 30 == 1) {
+                            android.util.Log.d("QrScan", "analyzing frame #$frameCount, size=${proxy.width}x${proxy.height}, rotation=${proxy.imageInfo.rotationDegrees}")
+                        }
                         analyzeFrame(scanner, proxy) { value ->
+                            android.util.Log.d("QrScan", "detected: $value")
                             if (!handled) {
                                 handled = true
                                 onQrFound(value)
@@ -148,7 +155,9 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit) {
                     provider.bindToLifecycle(
                         lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
                     )
-                } catch (_: Exception) {
+                    android.util.Log.d("QrScan", "camera bound (preview+analysis)")
+                } catch (e: Exception) {
+                    android.util.Log.e("QrScan", "camera bind failed", e)
                 }
             }, ContextCompat.getMainExecutor(ctx))
             previewView
@@ -170,6 +179,9 @@ private fun analyzeFrame(
     val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
     scanner.process(input)
         .addOnSuccessListener { barcodes ->
+            if (barcodes.isNotEmpty()) {
+                android.util.Log.d("QrScan", "mlkit found ${barcodes.size} barcode(s)")
+            }
             // 同步二维码内容是 URL，ML Kit 会判为 TYPE_URL 而非 TYPE_TEXT，
             // 因此只要 rawValue 非空就接受
             barcodes.firstOrNull { !it.rawValue.isNullOrEmpty() }?.let {
