@@ -223,10 +223,7 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
                         val camera = cameraRef ?: return@detectTapGestures
                         val point = pv.meteringPointFactory.createPoint(offset.x, offset.y)
                         camera.cameraControl.startFocusAndMetering(
-                            FocusMeteringAction.Builder(
-                                point,
-                                FocusMeteringAction.MeteringMode.AF
-                            ).build()
+                            FocusMeteringAction.Builder(point).build()
                         )
                         onStatus("对焦中…请保持稳定")
                     }
