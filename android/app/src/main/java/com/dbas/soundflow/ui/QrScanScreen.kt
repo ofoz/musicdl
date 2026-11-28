@@ -175,11 +175,13 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
                         val analysis = ImageAnalysis.Builder()
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                             .setOutputImageRotationEnabled(true) // 输出已转正的帧，免除自行旋转
+                            // 与 web 端 getUserMedia 一致用 720p：该机传感器在更高分辨率
+                            // 模式下连续对焦不收敛（全帧失焦模糊），720p 对焦正常
                             .setResolutionSelector(
                                 ResolutionSelector.Builder()
                                     .setResolutionStrategy(
                                         ResolutionStrategy(
-                                            android.util.Size(1920, 1080),
+                                            android.util.Size(1280, 720),
                                             ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
                                         )
                                     )
