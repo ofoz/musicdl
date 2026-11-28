@@ -42,7 +42,7 @@ import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executors
 
-/** 全屏扫码页：识别网页端生成的歌单同步二维码 */
+/** 全屏扫码页：识别网页端生成的歌单同步二维码（附手动粘贴兜底） */
 @Composable
 fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -59,6 +59,8 @@ fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
     LaunchedEffect(Unit) {
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
+
+    var manualInput by remember { mutableStateOf("") }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (hasPermission) {
@@ -84,6 +86,31 @@ fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
+        }
+
+        // 手动粘贴兜底
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(16.dp)
+        ) {
+            androidx.compose.material3.OutlinedTextField(
+                value = manualInput,
+                onValueChange = { manualInput = it },
+                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("扫码失败？可粘贴同步链接或同步码", color = Color.White.copy(alpha = 0.6f)) },
+                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
+                singleLine = true,
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+            )
+            androidx.compose.material3.Button(
+                onClick = { if (manualInput.isNotBlank()) onResult(manualInput.trim()) },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) {
+                Text("手动导入")
+            }
         }
     }
 }
@@ -143,7 +170,9 @@ private fun analyzeFrame(
     val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
     scanner.process(input)
         .addOnSuccessListener { barcodes ->
-            barcodes.firstOrNull { it.rawValue != null && it.valueType == Barcode.TYPE_TEXT }?.let {
+            // 同步二维码内容是 URL，ML Kit 会判为 TYPE_URL 而非 TYPE_TEXT，
+            // 因此只要 rawValue 非空就接受
+            barcodes.firstOrNull { !it.rawValue.isNullOrEmpty() }?.let {
                 onResult(it.rawValue!!)
             }
         }

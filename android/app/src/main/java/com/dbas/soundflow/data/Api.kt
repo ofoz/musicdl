@@ -120,17 +120,18 @@ object Api {
         }.getOrElse { PlaylistParseResult(error = it.message ?: "解析失败") }
     }
 
-    /** 扫码同步：通过短 token 拉取歌单配置 */
-    suspend fun syncGet(token: String): SyncGetResponse = withContext(Dispatchers.IO) {
-        runCatching {
-            val resp = client.newCall(
-                Request.Builder().url("$BASE_URL/api/sync/get/$token").build()
-            ).execute()
-            resp.use { r ->
-                json.decodeFromString<SyncGetResponse>(r.body?.string() ?: "{}")
-            }
-        }.getOrElse { SyncGetResponse(error = it.message ?: "同步失败") }
-    }
+    /** 扫码同步：通过短 token 拉取歌单配置（baseUrl 支持二维码内的任意 host） */
+    suspend fun syncGet(token: String, baseUrl: String = BASE_URL): SyncGetResponse =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val resp = client.newCall(
+                    Request.Builder().url("$baseUrl/api/sync/get/$token").build()
+                ).execute()
+                resp.use { r ->
+                    json.decodeFromString<SyncGetResponse>(r.body?.string() ?: "{}")
+                }
+            }.getOrElse { SyncGetResponse(error = it.message ?: "同步失败") }
+        }
 
     sealed class SseEvent {
         data class Result(val track: Track) : SseEvent()

@@ -123,15 +123,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearParseResult() { _parseResult.value = null }
 
-    /** 扫码导入：二维码内容为 base_url/#sync=<token> */
+    /** 扫码/手动导入：内容可为完整同步链接（base_url/#sync=token）或裸 token */
     fun importFromQr(raw: String) {
-        val token = raw.split("#sync=").getOrNull(1)?.split("&")?.firstOrNull()?.trim()
-        if (token.isNullOrEmpty()) {
-            _syncMessage.value = "二维码不是本站的歌单同步码"
+        val text = raw.trim()
+        val (baseUrl, token) = if (text.contains("#sync=")) {
+            val tokenPart = text.split("#sync=").getOrNull(1)?.split("&")?.firstOrNull()?.trim() ?: ""
+            val base = if (text.startsWith("http")) {
+                text.split("#sync=")[0].trimEnd('/')
+            } else Api.BASE_URL
+            base to tokenPart
+        } else {
+            Api.BASE_URL to text
+        }
+        if (token.isEmpty()) {
+            _syncMessage.value = "二维码或链接中未找到同步码（#sync=）"
             return
         }
         viewModelScope.launch {
-            val resp = Api.syncGet(token)
+            val resp = Api.syncGet(token, baseUrl)
             val playlists = resp.data?.playlists
             if (resp.success && !playlists.isNullOrEmpty()) {
                 _playlists.value = store.upsertAll(playlists)
