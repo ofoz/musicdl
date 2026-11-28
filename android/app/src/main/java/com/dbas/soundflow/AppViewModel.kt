@@ -47,6 +47,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     private var searchJob: Job? = null
+    private var searchId = 0
 
     init {
         _playlists.value = store.load()
@@ -57,6 +58,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun search(keyword: String) {
         searchJob?.cancel()
+        val id = ++searchId
         _searchResults.value = emptyList()
         if (keyword.isBlank()) {
             _searchState.value = SearchState.Idle
@@ -66,6 +68,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         searchJob = viewModelScope.launch {
             var count = 0
             Api.searchStream(keyword.trim()).collect { event ->
+                if (id != searchId) return@collect // 已被更新的搜索取代，丢弃过期事件
                 when (event) {
                     is Api.SseEvent.Result -> {
                         count++

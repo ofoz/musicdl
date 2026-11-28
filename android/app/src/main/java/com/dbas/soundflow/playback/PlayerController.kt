@@ -33,6 +33,8 @@ class PlayerController(context: Context) {
 
     private var controller: MediaController? = null
     private var pendingQueue: Pair<List<Track>, Int>? = null
+    /** 当前队列副本：MediaItem.tag 跨会话边界会被丢弃，改用索引回查 */
+    private var queue: List<Track> = emptyList()
 
     init {
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
@@ -48,7 +50,7 @@ class PlayerController(context: Context) {
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                         _state.value = _state.value.copy(
-                            currentTrack = mediaItem?.localConfiguration?.tag as? Track,
+                            currentTrack = queue.getOrNull(c.currentMediaItemIndex),
                             positionMs = 0L,
                             durationMs = c.duration.coerceAtLeast(0L)
                         )
@@ -80,6 +82,7 @@ class PlayerController(context: Context) {
             return
         }
         val items = tracks.map { it.toMediaItem() }
+        queue = tracks
         c.setMediaItems(items, startIndex.coerceIn(0, items.size - 1), 0L)
         c.prepare()
         c.play()
