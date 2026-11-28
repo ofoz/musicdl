@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
 import androidx.compose.material3.Icon
@@ -37,12 +36,19 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
-import com.google.mlkit.vision.common.InputImage
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.NotFoundException
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.HybridBinarizer
 import java.util.concurrent.Executors
 
-/** 全屏扫码页：识别网页端生成的歌单同步二维码（附手动粘贴兜底） */
+/**
+ * 全屏扫码页：识别网页端生成的歌单同步二维码（附手动粘贴兜底）。
+ * 解码使用 ZXing 纯 Java 实现，不依赖 Google Play Services。
+ */
 @Composable
 fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -120,6 +126,11 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
+    val reader = remember {
+        MultiFormatReader().apply {
+            setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE)))
+        }
+    }
     var handled by remember { mutableStateOf(false) }
 
     AndroidView(
@@ -132,19 +143,19 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit) {
                     val preview = Preview.Builder().build().also {
                         it.setSurfaceProvider(previewView.surfaceProvider)
                     }
-                    val scanner = BarcodeScanning.getClient()
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .setOutputImageRotationEnabled(true) // 输出已转正的帧，免除自行旋转
                         .setTargetResolution(android.util.Size(1280, 720))
                         .build()
                     var frameCount = 0
                     analysis.setAnalyzer(analyzerExecutor) { proxy ->
                         frameCount++
-                        if (frameCount % 30 == 1) {
-                            android.util.Log.d("QrScan", "analyzing frame #$frameCount, size=${proxy.width}x${proxy.height}, rotation=${proxy.imageInfo.rotationDegrees}")
+                        if (frameCount % 60 == 1) {
+                            android.util.Log.i("QrScan", "analyzing frame #$frameCount ${proxy.width}x${proxy.height}")
                         }
-                        analyzeFrame(scanner, proxy) { value ->
-                            android.util.Log.d("QrScan", "detected: $value")
+                        analyzeFrame(reader, proxy) { value ->
+                            android.util.Log.i("QrScan", "detected: $value")
                             if (!handled) {
                                 handled = true
                                 onQrFound(value)
@@ -155,7 +166,7 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit) {
                     provider.bindToLifecycle(
                         lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
                     )
-                    android.util.Log.d("QrScan", "camera bound (preview+analysis)")
+                    android.util.Log.i("QrScan", "camera bound (preview+analysis)")
                 } catch (e: Exception) {
                     android.util.Log.e("QrScan", "camera bind failed", e)
                 }
@@ -167,7 +178,7 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit) {
 }
 
 private fun analyzeFrame(
-    scanner: com.google.mlkit.vision.barcode.BarcodeScanner,
+    reader: MultiFormatReader,
     proxy: ImageProxy,
     onResult: (String) -> Unit
 ) {
@@ -176,17 +187,92 @@ private fun analyzeFrame(
         proxy.close()
         return
     }
-    val input = InputImage.fromMediaImage(mediaImage, proxy.imageInfo.rotationDegrees)
-    scanner.process(input)
-        .addOnSuccessListener { barcodes ->
-            if (barcodes.isNotEmpty()) {
-                android.util.Log.d("QrScan", "mlkit found ${barcodes.size} barcode(s)")
-            }
-            // 同步二维码内容是 URL，ML Kit 会判为 TYPE_URL 而非 TYPE_TEXT，
-            // 因此只要 rawValue 非空就接受
-            barcodes.firstOrNull { !it.rawValue.isNullOrEmpty() }?.let {
-                onResult(it.rawValue!!)
+    try {
+        val nv21 = proxy.toNv21()
+        val source = PlanarYUVLuminanceSource(
+            nv21, proxy.width, proxy.height, 0, 0, proxy.width, proxy.height, false
+        )
+        val result = reader.decode(BinaryBitmap(HybridBinarizer(source)))
+        val text = result.text
+        reader.reset()
+        if (!text.isNullOrEmpty()) onResult(text)
+    } catch (_: NotFoundException) {
+        // 本帧无二维码，继续下一帧
+    } catch (_: Exception) {
+        // 解码异常，忽略
+    } finally {
+        proxy.close()
+    }
+}
+
+/** CameraX YUV_420_888 → NV21（严格处理 rowStride / pixelStride） */
+private fun ImageProxy.toNv21(): ByteArray {
+    val w = width
+    val h = height
+    val yPlane = planes[0]
+    val uPlane = planes[1]
+    val vPlane = planes[2]
+    val ySize = w * h
+    val chromaWidth = w / 2
+    val chromaHeight = h / 2
+    val nv21 = ByteArray(ySize + 2 * chromaWidth * chromaHeight)
+
+    // Y 平面
+    val yBuf = yPlane.buffer
+    yBuf.rewind()
+    if (yPlane.pixelStride == 1 && yPlane.rowStride == w) {
+        yBuf.get(nv21, 0, ySize)
+    } else {
+        var pos = 0
+        val row = ByteArray(w)
+        for (r in 0 until h) {
+            yBuf.position(r * yPlane.rowStride)
+            yBuf.get(row, 0, w)
+            System.arraycopy(row, 0, nv21, pos, w)
+            pos += w
+        }
+    }
+
+    // VU 交错（NV21 = Y + V interleaved U）
+    val uBuf = uPlane.buffer
+    val vBuf = vPlane.buffer
+    var pos = ySize
+    if (uPlane.pixelStride == 2 && vPlane.pixelStride == 2) {
+        // semi-planar：VU 已交错，逐像素拷贝（跳过 rowStride 补齐位）
+        for (r in 0 until chromaHeight) {
+            val vRow = r * vPlane.rowStride
+            val uRow = r * uPlane.rowStride
+            for (c in 0 until chromaWidth) {
+                nv21[pos++] = vBuf.get(vRow + c * 2)
+                nv21[pos++] = uBuf.get(uRow + c * 2)
             }
         }
-        .addOnCompleteListener { proxy.close() }
+    } else {
+        // planar 布局：U/V 独立平面，拷出后交错
+        val uBytes = ByteArray(chromaWidth * chromaHeight)
+        val vBytes = ByteArray(chromaWidth * chromaHeight)
+        uBuf.rewind()
+        vBuf.rewind()
+        if (uPlane.pixelStride == 1 && uPlane.rowStride == chromaWidth &&
+            vPlane.pixelStride == 1 && vPlane.rowStride == chromaWidth
+        ) {
+            uBuf.get(uBytes, 0, uBytes.size)
+            vBuf.get(vBytes, 0, vBytes.size)
+        } else {
+            val row = ByteArray(chromaWidth)
+            for (r in 0 until chromaHeight) {
+                uBuf.position(r * uPlane.rowStride)
+                uBuf.get(row, 0, chromaWidth)
+                System.arraycopy(row, 0, uBytes, r * chromaWidth, chromaWidth)
+                vBuf.position(r * vPlane.rowStride)
+                vBuf.get(row, 0, chromaWidth)
+                System.arraycopy(row, 0, vBytes, r * chromaWidth, chromaWidth)
+            }
+        }
+        for (i in 0 until chromaWidth * chromaHeight) {
+            nv21[pos++] = vBytes[i]
+            nv21[pos++] = uBytes[i]
+        }
+    }
+    return nv21
 }
