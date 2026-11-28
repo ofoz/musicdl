@@ -1,0 +1,4 @@
+// SoundFlow Android 壳工程（WebView 加载 https://music.dbas.fun/）
+plugins {
+    id 'com.android.application' version '8.5.2' apply false
+}
