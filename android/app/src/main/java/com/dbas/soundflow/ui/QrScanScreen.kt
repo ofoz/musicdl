@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
@@ -13,6 +14,7 @@ import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
@@ -103,7 +106,7 @@ fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
                 )
             }
             Text(
-                "将镜头对准网页端「扫码导出」生成的二维码",
+                "对准二维码后轻触屏幕对焦；距离以二维码占画面约 1/4 为宜",
                 color = Color.White.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.labelLarge,
                 modifier = Modifier.padding(horizontal = 20.dp)
@@ -154,12 +157,14 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
     }
     var handled by remember { mutableStateOf(false) }
     var cameraRef by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+    var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
     var torchOn by remember { mutableStateOf(false) }
 
     Box {
         AndroidView(
             factory = { ctx ->
                 val previewView = PreviewView(ctx)
+                previewViewRef = previewView
                 val future = ProcessCameraProvider.getInstance(ctx)
                 future.addListener({
                     try {
@@ -187,9 +192,9 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
                             if (frameCount % 10 == 1) {
                                 onStatus("帧#$frameCount ${proxy.width}x${proxy.height} 解码中…")
                             }
-                            // 第 3 帧导出原始数据供离线诊断
-                            if (frameCount == 3) {
-                                dumpFrame(ctx, proxy, onStatus)
+                            // 第 3/60 帧导出原始数据供离线诊断（对比对焦收敛前后画质）
+                            if (frameCount == 3 || frameCount == 60) {
+                                dumpFrame(ctx, proxy, onStatus, frameCount)
                             }
                             analyzeFrame(reader, proxy, onStatus) { value ->
                                 if (!handled) {
@@ -209,7 +214,23 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
                 }, ContextCompat.getMainExecutor(ctx))
                 previewView
             },
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    // 点击画面任意位置触发对焦（解决暗场景连续对焦拉风箱导致的失焦模糊）
+                    detectTapGestures { offset ->
+                        val pv = previewViewRef ?: return@detectTapGestures
+                        val camera = cameraRef ?: return@detectTapGestures
+                        val point = pv.meteringPointFactory.createPoint(offset.x, offset.y)
+                        camera.cameraControl.startFocusAndMetering(
+                            FocusMeteringAction.Builder(
+                                point,
+                                FocusMeteringAction.MeteringMode.AF
+                            ).build()
+                        )
+                        onStatus("对焦中…请保持稳定")
+                    }
+                }
         )
 
         // 手电筒开关
@@ -235,16 +256,17 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
 private fun dumpFrame(
     ctx: android.content.Context,
     proxy: ImageProxy,
-    onStatus: (String) -> Unit
+    onStatus: (String) -> Unit,
+    frameNo: Int
 ) {
     try {
         val nv21 = proxy.toNv21()
-        val out = java.io.File(ctx.cacheDir, "frame_dump.yuv")
+        val out = java.io.File(ctx.cacheDir, "frame_dump_$frameNo.yuv")
         java.io.FileOutputStream(out).use { fos ->
             fos.write("${proxy.width} ${proxy.height}\n".toByteArray())
             fos.write(nv21)
         }
-        onStatus("已导出采样帧 ${proxy.width}x${proxy.height}")
+        onStatus("已导出采样帧#$frameNo ${proxy.width}x${proxy.height}")
     } catch (e: Exception) {
         onStatus("导出失败: ${e.message}")
     }
