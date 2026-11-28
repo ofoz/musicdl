@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBackIosNew
+import androidx.compose.material.icons.rounded.FlashlightOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,10 +68,11 @@ fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
     }
 
     var manualInput by remember { mutableStateOf("") }
+    var scanStatus by remember { mutableStateOf("启动相机…") }
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         if (hasPermission) {
-            CameraQrPreview(onQrFound = onResult)
+            CameraQrPreview(onQrFound = onResult, onStatus = { scanStatus = it })
         } else {
             Text(
                 "需要相机权限才能扫码",
@@ -78,6 +80,18 @@ fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
                 modifier = Modifier.align(Alignment.Center)
             )
         }
+
+        // 实时诊断信息
+        Text(
+            scanStatus,
+            color = Color(0xFF7DFFA0),
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 96.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+        )
 
         Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
             IconButton(onClick = onClose) {
@@ -122,7 +136,7 @@ fun QrScanScreen(onResult: (String) -> Unit, onClose: () -> Unit) {
 }
 
 @Composable
-private fun CameraQrPreview(onQrFound: (String) -> Unit) {
+private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val analyzerExecutor = remember { Executors.newSingleThreadExecutor() }
@@ -132,58 +146,80 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit) {
         }
     }
     var handled by remember { mutableStateOf(false) }
+    var cameraRef by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+    var torchOn by remember { mutableStateOf(false) }
 
-    AndroidView(
-        factory = { ctx ->
-            val previewView = PreviewView(ctx)
-            val future = ProcessCameraProvider.getInstance(ctx)
-            future.addListener({
-                try {
-                    val provider = future.get()
-                    val preview = Preview.Builder().build().also {
-                        it.setSurfaceProvider(previewView.surfaceProvider)
-                    }
-                    val analysis = ImageAnalysis.Builder()
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .setOutputImageRotationEnabled(true) // 输出已转正的帧，免除自行旋转
-                        .setTargetResolution(android.util.Size(1280, 720))
-                        .build()
-                    var frameCount = 0
-                    analysis.setAnalyzer(analyzerExecutor) { proxy ->
-                        frameCount++
-                        if (frameCount % 60 == 1) {
-                            android.util.Log.w("QrScan", "analyzing frame #$frameCount ${proxy.width}x${proxy.height}")
+    Box {
+        AndroidView(
+            factory = { ctx ->
+                val previewView = PreviewView(ctx)
+                val future = ProcessCameraProvider.getInstance(ctx)
+                future.addListener({
+                    try {
+                        val provider = future.get()
+                        val preview = Preview.Builder().build().also {
+                            it.setSurfaceProvider(previewView.surfaceProvider)
                         }
-                        analyzeFrame(reader, proxy) { value ->
-                            android.util.Log.w("QrScan", "detected: $value")
-                            if (!handled) {
-                                handled = true
-                                onQrFound(value)
+                        val analysis = ImageAnalysis.Builder()
+                            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                            .setOutputImageRotationEnabled(true) // 输出已转正的帧，免除自行旋转
+                            .setTargetResolution(android.util.Size(1280, 720))
+                            .build()
+                        var frameCount = 0
+                        analysis.setAnalyzer(analyzerExecutor) { proxy ->
+                            frameCount++
+                            if (frameCount % 20 == 1) {
+                                onStatus("帧#$frameCount ${proxy.width}x${proxy.height} 格式${proxy.format}")
+                            }
+                            analyzeFrame(reader, proxy, onStatus) { value ->
+                                if (!handled) {
+                                    handled = true
+                                    onQrFound(value)
+                                }
                             }
                         }
+                        provider.unbindAll()
+                        cameraRef = provider.bindToLifecycle(
+                            lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
+                        )
+                        onStatus("相机已绑定")
+                    } catch (e: Exception) {
+                        onStatus("绑定失败: ${e.message}")
                     }
-                    provider.unbindAll()
-                    provider.bindToLifecycle(
-                        lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis
-                    )
-                    android.util.Log.w("QrScan", "camera bound (preview+analysis)")
-                } catch (e: Exception) {
-                    android.util.Log.e("QrScan", "camera bind failed", e)
-                }
-            }, ContextCompat.getMainExecutor(ctx))
-            previewView
-        },
-        modifier = Modifier.fillMaxSize()
-    )
+                }, ContextCompat.getMainExecutor(ctx))
+                previewView
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // 手电筒开关
+        androidx.compose.material3.FilledIconButton(
+            onClick = {
+                torchOn = !torchOn
+                cameraRef?.cameraControl?.enableTorch(torchOn)
+            },
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 12.dp, end = 12.dp)
+        ) {
+            Icon(
+                Icons.Rounded.FlashlightOff,
+                contentDescription = "手电筒",
+                tint = Color.White
+            )
+        }
+    }
 }
 
 private fun analyzeFrame(
     reader: MultiFormatReader,
     proxy: ImageProxy,
+    onStatus: (String) -> Unit,
     onResult: (String) -> Unit
 ) {
     val mediaImage = proxy.image
     if (mediaImage == null) {
+        onStatus("帧 image=null")
         proxy.close()
         return
     }
@@ -205,8 +241,8 @@ private fun analyzeFrame(
             }
         }
         reader.reset()
-    } catch (_: Exception) {
-        // 解码异常，忽略本帧
+    } catch (e: Exception) {
+        onStatus("解码异常: ${e.javaClass.simpleName}: ${e.message}")
     } finally {
         proxy.close()
     }
