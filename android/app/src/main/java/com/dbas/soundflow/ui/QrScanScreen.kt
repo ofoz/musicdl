@@ -187,6 +187,10 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
                             if (frameCount % 10 == 1) {
                                 onStatus("帧#$frameCount ${proxy.width}x${proxy.height} 解码中…")
                             }
+                            // 第 3 帧导出原始数据供离线诊断
+                            if (frameCount == 3) {
+                                dumpFrame(ctx, proxy, onStatus)
+                            }
                             analyzeFrame(reader, proxy, onStatus) { value ->
                                 if (!handled) {
                                     handled = true
@@ -224,6 +228,25 @@ private fun CameraQrPreview(onQrFound: (String) -> Unit, onStatus: (String) -> U
                 tint = Color.White
             )
         }
+    }
+}
+
+/** 把第 N 帧的 NV21 原样导出到 cacheDir，供 adb 取出离线分析 */
+private fun dumpFrame(
+    ctx: android.content.Context,
+    proxy: ImageProxy,
+    onStatus: (String) -> Unit
+) {
+    try {
+        val nv21 = proxy.toNv21()
+        val out = java.io.File(ctx.cacheDir, "frame_dump.yuv")
+        java.io.FileOutputStream(out).use { fos ->
+            fos.write("${proxy.width} ${proxy.height}\n".toByteArray())
+            fos.write(nv21)
+        }
+        onStatus("已导出采样帧 ${proxy.width}x${proxy.height}")
+    } catch (e: Exception) {
+        onStatus("导出失败: ${e.message}")
     }
 }
 
