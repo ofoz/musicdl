@@ -2,6 +2,7 @@ package com.dbas.soundflow.ui
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
@@ -199,9 +200,13 @@ private fun SyncImportCard(vm: AppViewModel) {
     val valid = if (useLink) input.isNotBlank() else code.matches(Regex("[0-9]{6}"))
     val submit = { if (valid && !loading) vm.importSync(input) }
 
-    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(
-        containerColor = MaterialTheme.colorScheme.primaryContainer
-    )) {
+    Card(shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .35f)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        )
+    ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Sync, null, tint = MaterialTheme.colorScheme.primary)

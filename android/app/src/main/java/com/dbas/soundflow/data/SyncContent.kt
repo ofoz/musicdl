@@ -16,7 +16,7 @@ internal sealed class SyncContent {
     companion object {
         fun parse(raw: String): SyncContent {
             val text = raw.trim()
-            require(text.isNotEmpty()) { "请扫描歌单同步二维码或输入同步链接" }
+            require(text.isNotEmpty()) { "请输入六位数字同步码或同步链接" }
             if (text.startsWith("SF1:")) {
                 val bytes = text.removePrefix("SF1:").decodeBase64()
                     ?: throw IllegalArgumentException("离线歌单二维码内容不完整")
