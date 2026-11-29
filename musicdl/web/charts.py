@@ -1,6 +1,7 @@
 """公开音乐榜单：读取各平台排名元数据，播放复用本站音频接口。"""
 import datetime
 import json
+import os
 import threading
 import time
 import urllib.parse
@@ -28,10 +29,19 @@ CHARTS = (
 )
 
 
+def enabled_platforms():
+    # 酷狗会向部分境外服务器返回提示页，默认仅启用已验证可用的两个平台。
+    enabled = os.environ.get('SOUNDFLOW_CHART_PLATFORMS', 'qq,netease').split(',')
+    result = [p for p in PLATFORMS if p['id'] in {x.strip() for x in enabled}]
+    return result or [PLATFORMS[0]]
+
+
 def catalog():
-    platforms = {item['id']: item for item in PLATFORMS}
+    platforms = {item['id']: item for item in enabled_platforms()}
     result = []
     for chart in CHARTS:
+        if chart['platform'] not in platforms:
+            continue
         platform = platforms[chart['platform']]
         top_id = chart['top_id']
         url = {
@@ -87,6 +97,8 @@ def fetch_netease_chart(top_id):
 def fetch_kugou_chart(top_id):
     result = read_json(f'https://m.kugou.com/rank/info/?rankid={top_id}&page=1&pagesize=100&json=true',
                        'https://m.kugou.com/')
+    if result.get('__Tpl') == 'outsidetpl.html':
+        raise ValueError('酷狗音乐暂不向当前服务器地区提供榜单')
     songs = [song for song in ((result.get('songs') or {}).get('list') or [])
              if isinstance(song, dict) and song.get('hash') and song.get('songname')]
     if not songs:
@@ -177,7 +189,7 @@ def create_charts_blueprint(track_factory, store=None):
 
     @bp.get('/api/charts')
     def list_charts():
-        return jsonify(charts=catalog(), platforms=PLATFORMS)
+        return jsonify(charts=catalog(), platforms=enabled_platforms())
 
     @bp.get('/api/charts/<chart_id>')
     def chart_detail(chart_id):

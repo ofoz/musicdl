@@ -14,6 +14,9 @@ spec.loader.exec_module(charts)
 
 class ChartsTests(unittest.TestCase):
     def setUp(self):
+        environment = patch.dict(charts.os.environ, {}, clear=True)
+        environment.start()
+        self.addCleanup(environment.stop)
         self.now = 1000
         self.songs = [dict(mid='original-01', title='歌名（原唱版）', singer=[dict(name='原唱歌手')])]
         self.fetcher = Mock(return_value=dict(songs=self.songs, update_time='2026-11-29'))
@@ -27,14 +30,21 @@ class ChartsTests(unittest.TestCase):
     def test_catalog_uses_known_platforms_and_keeps_qq_first(self):
         result = self.client.get('/api/charts').get_json()['charts']
         self.assertEqual([item['top_id'] for item in result[:4]], [26, 62, 27, 4])
-        self.assertEqual([p['id'] for p in self.client.get('/api/charts').get_json()['platforms']], ['qq', 'netease', 'kugou'])
-        self.assertEqual(len(result), 12)
-        for platform in charts.PLATFORMS:
+        self.assertEqual([p['id'] for p in self.client.get('/api/charts').get_json()['platforms']], ['qq', 'netease'])
+        self.assertEqual(len(result), 8)
+        for platform in charts.enabled_platforms():
             group = [c for c in result if c['platform'] == platform['id']]
             self.assertEqual(len(group), 4)
             self.assertTrue(all(c['source'] == platform['source'] for c in group))
         self.assertEqual(self.client.get('/api/charts/arbitrary-url').status_code, 404)
         self.fetcher.assert_not_called()
+
+    def test_optional_platforms_are_explicit_and_invalid_config_falls_back(self):
+        self.assertEqual(self.client.get('/api/charts/kugou-hot').status_code, 404)
+        with patch.dict(charts.os.environ, SOUNDFLOW_CHART_PLATFORMS='qq,netease,kugou'):
+            self.assertEqual(len(self.client.get('/api/charts').get_json()['charts']), 12)
+        with patch.dict(charts.os.environ, SOUNDFLOW_CHART_PLATFORMS='invalid'):
+            self.assertEqual([p['id'] for p in charts.enabled_platforms()], ['qq'])
 
     def test_track_versions_and_streams_preserved_and_cached(self):
         first = self.client.get('/api/charts/qq-hot')
@@ -88,7 +98,8 @@ class ChartsTests(unittest.TestCase):
     def test_platform_switch_keeps_caches_and_track_sources_separate(self):
         qq = self.store.get('qq-hot')
         netease = self.store.get('netease-hot')
-        kugou = self.store.get('kugou-hot')
+        with patch.dict(charts.os.environ, SOUNDFLOW_CHART_PLATFORMS='qq,netease,kugou'):
+            kugou = self.store.get('kugou-hot')
         self.assertEqual([x['tracks'][0]['source'] for x in [qq, netease, kugou]],
                          ['QQMusicClient', 'NeteaseMusicClient', 'KugouMusicClient'])
         self.assertEqual(self.store.get('qq-hot'), qq)
@@ -124,6 +135,8 @@ class ChartsTests(unittest.TestCase):
         self.assertEqual(track['duration'], '03:21')
         self.assertEqual(track['cover_url'], 'https://imge.kugou.com/300/cover.jpg')
         self.assertEqual(charts.track_metadata(songs[1], 'KugouMusicClient')['singers'], '另一歌手')
+        with patch.object(charts, 'read_json', return_value={'__Tpl': 'outsidetpl.html'}):
+            with self.assertRaisesRegex(ValueError, '服务器地区'): charts.fetch_kugou_chart(8888)
         with patch.object(charts, 'read_json', return_value=dict(songs=dict(list=[]))):
             with self.assertRaises(ValueError): charts.fetch_kugou_chart(8888)
 
