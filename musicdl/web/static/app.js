@@ -405,14 +405,13 @@ function renderChartCards() {
   chartsCatalog.forEach(chart => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'rounded-2xl p-4 sm:p-5 text-left text-white shadow-sm transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500';
-    const color = /^#[0-9a-f]{6}$/i.test(chart.color) ? chart.color : '#177e70';
-    button.style.background = `linear-gradient(125deg, ${color}, ${color}bb)`;
+    button.className = 'chart-card rounded-2xl p-4 sm:p-5 text-left';
+    button.dataset.tone = ({ 'qq-hot': 'mint', 'qq-rising': 'teal', 'qq-new': 'sage', 'qq-popular': 'forest' })[chart.id] || 'mint';
     button.setAttribute('aria-pressed', String(chart.id === selectedChart?.id));
     button.setAttribute('aria-label', '查看' + chart.title);
-    button.innerHTML = `<span class="block text-xl sm:text-2xl font-bold">${escapeHtml(chart.title)}</span>
-      <span class="block mt-1 text-[11px] sm:text-xs">${escapeHtml(chart.subtitle)}</span>
-      <span class="block mt-4 text-[10px] sm:text-xs opacity-80">QQ音乐 · ${chart.id === selectedChart?.id ? '正在查看' : '点击查看'}</span>`;
+    button.innerHTML = `<span class="chart-card__title block text-xl sm:text-2xl font-bold">${escapeHtml(chart.title)}</span>
+      <span class="chart-card__subtitle block mt-1 text-[11px] sm:text-xs">${escapeHtml(chart.subtitle)}</span>
+      <span class="chart-card__meta block mt-4 text-[10px] sm:text-xs">QQ音乐 · ${chart.id === selectedChart?.id ? '正在查看' : '点击查看'}</span>`;
     button.onclick = () => selectChart(chart);
     chartsGrid.appendChild(button);
   });

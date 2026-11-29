@@ -53,6 +53,49 @@ textarea {
   color: #334155;
 }
 
+/* 榜单卡片使用低饱和品牌色，选中态通过边框和文字区分。 */
+.chart-card {
+  --chart-accent: #278665;
+  --chart-wash: #edf7f1;
+  border: 1px solid #dbe9e2;
+  background: linear-gradient(125deg, #fbfdfc, var(--chart-wash));
+  color: #24483b;
+  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
+}
+.chart-card[data-tone="teal"] { --chart-accent: #31867f; --chart-wash: #edf6f4; }
+.chart-card[data-tone="sage"] { --chart-accent: #62816a; --chart-wash: #f0f5ee; }
+.chart-card[data-tone="forest"] { --chart-accent: #437665; --chart-wash: #edf4f0; }
+.chart-card__title::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 9px;
+  border-radius: 50%;
+  background: var(--chart-accent);
+  vertical-align: middle;
+}
+.chart-card__subtitle { color: #64786e; }
+.chart-card__meta { color: #6b7f75; }
+.chart-card:hover { border-color: #9cc9b4; box-shadow: 0 3px 12px #065f4608; }
+.chart-card[aria-pressed="true"] { border-color: #66b595; box-shadow: inset 0 0 0 1px #66b595; }
+.chart-card[aria-pressed="true"] .chart-card__meta { color: #047857; font-weight: 600; }
+.chart-card:focus-visible { outline: 2px solid #059669; outline-offset: 3px; }
+html.dark .chart-card {
+  background: linear-gradient(125deg, var(--dk-surface), #24362f);
+  color: var(--dk-text);
+  border-color: #37483f;
+}
+html.dark .chart-card[data-tone="teal"] { background: linear-gradient(125deg, var(--dk-surface), #263735); }
+html.dark .chart-card[data-tone="sage"] { background: linear-gradient(125deg, var(--dk-surface), #30382f); }
+html.dark .chart-card[data-tone="forest"] { background: linear-gradient(125deg, var(--dk-surface), #283630); }
+html.dark .chart-card__title::before { background: #75b39a; }
+html.dark .chart-card__subtitle { color: var(--dk-text-3); }
+html.dark .chart-card__meta { color: #9eb4a8; }
+html.dark .chart-card:hover { border-color: #648b77; }
+html.dark .chart-card[aria-pressed="true"] { border-color: #68aa8a; box-shadow: inset 0 0 0 1px #68aa8a; }
+html.dark .chart-card[aria-pressed="true"] .chart-card__meta { color: #86d6b2; }
+
 /* 4. 歌曲行轻柔悬浮 */
 .track-row {
   transition: background-color 0.15s ease;

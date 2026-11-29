@@ -1,11 +1,13 @@
 package com.dbas.soundflow.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
@@ -14,6 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dbas.soundflow.AppViewModel
@@ -102,21 +108,37 @@ fun ChartsHome(vm: AppViewModel) {
 
 @Composable
 private fun ChartTile(chart: MusicChart, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val color = remember(chart.color) { runCatching { Color(android.graphics.Color.parseColor(chart.color)) }.getOrDefault(Color(0xff177e70)) }
+    val colors = MaterialTheme.colorScheme
+    val accent = when (chart.id) {
+        "qq-rising" -> Color(0xFF31867F)
+        "qq-new" -> Color(0xFF62816A)
+        "qq-popular" -> Color(0xFF437665)
+        else -> Color(0xFF278665)
+    }
     Card(
-        onClick = onClick, modifier = modifier,
+        onClick = onClick, modifier = modifier.semantics { this.selected = selected },
         shape = RoundedCornerShape(18.dp),
-        border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        colors = CardDefaults.cardColors(contentColor = Color.White)
+        border = BorderStroke(if (selected) 2.dp else 1.dp,
+            if (selected) colors.primary.copy(alpha = .6f) else colors.outline),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer, contentColor = colors.onSurface)
     ) {
         Column(
-            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(color, color.copy(alpha = .68f))))
+            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
+                lerp(colors.surfaceContainer, accent, .04f),
+                lerp(colors.surfaceContainer, accent, if (selected) .14f else .09f)
+            )))
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Text(chart.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(chart.subtitle, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(colors.primary.copy(alpha = .7f)))
+                Spacer(Modifier.width(8.dp))
+                Text(chart.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Text(chart.subtitle, style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                color = colors.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
-            Text(if (selected) "QQ音乐 · 正在查看" else "QQ音乐 · 点击查看", style = MaterialTheme.typography.labelSmall)
+            Text(if (selected) "QQ音乐 · 正在查看" else "QQ音乐 · 点击查看", style = MaterialTheme.typography.labelSmall,
+                color = if (selected) colors.primary else colors.onSurfaceVariant)
         }
     }
 }

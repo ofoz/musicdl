@@ -148,7 +148,7 @@ fun FullPlayerScreen(vm: AppViewModel) {
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { vm.closeFullPlayer() }) {
-                Icon(Icons.Rounded.KeyboardArrowDown, "收起", Modifier.size(30.dp))
+                Icon(Icons.Rounded.KeyboardArrowDown, "收起", Modifier.size(30.dp), tint = MaterialTheme.colorScheme.onSurface)
             }
             Text("正在播放", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -164,7 +164,7 @@ fun FullPlayerScreen(vm: AppViewModel) {
                 Spacer(Modifier.width(16.dp))
             }
             Column(Modifier.weight(1f)) {
-                Text(track.songName, style = MaterialTheme.typography.titleLarge,
+                Text(track.songName, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
                 Text(listOf(track.singers, track.sourceLabel).filter { it.isNotBlank() }.joinToString(" · "),
@@ -188,7 +188,7 @@ fun FullPlayerScreen(vm: AppViewModel) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = { vm.player.prev() }, modifier = Modifier.size(64.dp)) {
-                    Icon(Icons.Rounded.SkipPrevious, "上一首", Modifier.size(38.dp))
+                    Icon(Icons.Rounded.SkipPrevious, "上一首", Modifier.size(38.dp), tint = MaterialTheme.colorScheme.onSurface)
                 }
                 Spacer(Modifier.width(24.dp))
                 Box(Modifier.size(76.dp).clip(RoundedCornerShape(38.dp))
@@ -198,7 +198,7 @@ fun FullPlayerScreen(vm: AppViewModel) {
                 }
                 Spacer(Modifier.width(24.dp))
                 IconButton(onClick = { vm.player.next() }, modifier = Modifier.size(64.dp)) {
-                    Icon(Icons.Rounded.SkipNext, "下一首", Modifier.size(38.dp))
+                    Icon(Icons.Rounded.SkipNext, "下一首", Modifier.size(38.dp), tint = MaterialTheme.colorScheme.onSurface)
                 }
             }
         }
