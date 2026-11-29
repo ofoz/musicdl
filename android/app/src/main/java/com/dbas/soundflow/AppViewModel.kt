@@ -14,6 +14,9 @@ import com.dbas.soundflow.data.PlaylistStore
 import com.dbas.soundflow.data.Track
 import com.dbas.soundflow.data.MusicChart
 import com.dbas.soundflow.data.ChartDetail
+import com.dbas.soundflow.data.Lyrics
+import com.dbas.soundflow.data.LyricParser
+import com.dbas.soundflow.data.lyricKey
 import com.dbas.soundflow.playback.PlayerController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +24,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
@@ -69,6 +74,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var chartRequest = 0
     private val chartCache = mutableMapOf<String, Pair<Long, ChartDetail>>()
 
+    data class LyricState(
+        val document: Lyrics? = null,
+        val loading: Boolean = false,
+        val error: String? = null
+    )
+    private val _lyricState = MutableStateFlow(LyricState())
+    val lyricState: StateFlow<LyricState> = _lyricState
+    private var lyricJob: Job? = null
+    private var lyricRequest = 0
+    private val lyricCache = linkedMapOf<String, Lyrics>()
+
     // ---- UI ----
     var showFullPlayer by mutableStateOf(false)
         private set
@@ -79,6 +95,44 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     init {
         _playlists.value = store.load()
         loadCharts()
+        viewModelScope.launch {
+            player.state.map { it.currentTrack }.distinctUntilChanged().collect { track ->
+                loadLyrics(track)
+            }
+        }
+    }
+
+    fun retryLyrics() = loadLyrics(player.state.value.currentTrack, refresh = true)
+
+    private fun loadLyrics(track: Track?, refresh: Boolean = false) {
+        lyricJob?.cancel()
+        val request = ++lyricRequest
+        if (track == null) {
+            _lyricState.value = LyricState()
+            return
+        }
+        val key = track.lyricKey()
+        val cached = lyricCache[key] ?: LyricParser.parse(track.lyric).takeIf { it.lines.isNotEmpty() }
+        _lyricState.value = LyricState(document = cached, loading = cached == null || refresh)
+        if (cached != null && !refresh) return
+        lyricJob = viewModelScope.launch {
+            try {
+                val document = LyricParser.parse(Api.lyrics(track))
+                // 旧请求即使较晚完成，也不能把上一首歌词写回当前播放器。
+                if (request != lyricRequest || player.state.value.currentTrack?.lyricKey() != key) return@launch
+                if (document.lines.isNotEmpty()) {
+                    lyricCache[key] = document
+                    if (lyricCache.size > 32) lyricCache.remove(lyricCache.keys.first())
+                }
+                _lyricState.value = LyricState(document = document)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (request == lyricRequest) {
+                    _lyricState.value = LyricState(cached, error = "歌词加载失败，请检查网络后重试")
+                }
+            }
+        }
     }
 
     fun loadCharts() {

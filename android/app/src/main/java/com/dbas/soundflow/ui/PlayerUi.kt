@@ -9,10 +9,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,15 +30,19 @@ import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.dbas.soundflow.AppViewModel
 import com.dbas.soundflow.data.Api
+import com.dbas.soundflow.data.lyricKey
 import com.dbas.soundflow.playback.PlayerState
 
 /** 底部迷你播放条（悬浮于导航栏上方） */
@@ -115,129 +121,84 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     }
 }
 
-/** 全屏播放页：品牌渐变背景 + 大封面 + 进度与控制 */
+/** 全屏原生播放器：默认显示同步歌词，可切换封面。 */
 @Composable
 fun FullPlayerScreen(vm: AppViewModel) {
     val playerState by vm.player.state.collectAsState()
+    val lyricState by vm.lyricState.collectAsState()
     val track = playerState.currentTrack ?: return
+    var showLyrics by rememberSaveable { mutableStateOf(true) }
+    val position by produceState(vm.player.currentPositionMs(), track.lyricKey()) {
+        while (true) {
+            value = vm.player.currentPositionMs()
+            kotlinx.coroutines.delay(250)
+        }
+    }
+    BackHandler { vm.closeFullPlayer() }
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.surface
-                    )
-                )
-            )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.surface
+            )))
+            .safeDrawingPadding()
+            .padding(top = 8.dp, bottom = 16.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 24.dp, bottom = 32.dp)
-        ) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = { vm.closeFullPlayer() }) {
-                    Icon(Icons.Rounded.KeyboardArrowDown, "收起", Modifier.size(30.dp))
-                }
-                Text(
-                    "正在播放",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { vm.closeFullPlayer() }) {
+                Icon(Icons.Rounded.KeyboardArrowDown, "收起", Modifier.size(30.dp))
             }
-
-            Spacer(Modifier.weight(0.6f))
-
-            // 大封面
-            Box(
-                Modifier
-                    .padding(horizontal = 48.dp)
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(Color.White.copy(alpha = 0.15f))
-            ) {
-                AsyncImage(
-                    model = Api.absolute(track.coverUrl),
-                    contentDescription = "封面",
-                    modifier = Modifier.fillMaxSize()
-                )
+            Text("正在播放", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { showLyrics = !showLyrics }) {
+                Text(if (showLyrics) "显示封面" else "显示歌词")
             }
-
-            Spacer(Modifier.weight(0.6f))
-
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 32.dp)
-            ) {
-                Text(
-                    track.songName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            if (showLyrics) {
+                AsyncImage(model = Api.absolute(track.coverUrl), contentDescription = "封面",
+                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)))
+                Spacer(Modifier.width(16.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(track.songName, style = MaterialTheme.typography.titleLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(4.dp))
-                Text(
-                    listOf(track.singers, track.sourceLabel).filter { it.isNotBlank() }
-                        .joinToString(" · "),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(Modifier.height(20.dp))
-
-                ProgressSlider(vm, playerState)
-
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = { vm.player.prev() }, modifier = Modifier.size(64.dp)) {
-                        Icon(
-                            Icons.Rounded.SkipPrevious, "上一首",
-                            modifier = Modifier.size(38.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Spacer(Modifier.width(24.dp))
-                    Box(
-                        Modifier
-                            .size(76.dp)
-                            .clip(RoundedCornerShape(38.dp))
-                            .background(MaterialTheme.colorScheme.primary)
-                            .clickable { vm.player.toggle() },
-                        Alignment.Center
-                    ) {
-                        Icon(
-                            if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            "播放/暂停",
-                            tint = MaterialTheme.colorScheme.onPrimary,
-                            modifier = Modifier.size(42.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(24.dp))
-                    IconButton(onClick = { vm.player.next() }, modifier = Modifier.size(64.dp)) {
-                        Icon(
-                            Icons.Rounded.SkipNext, "下一首",
-                            modifier = Modifier.size(38.dp),
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                Text(listOf(track.singers, track.sourceLabel).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
+            if (showLyrics) {
+                LyricsPane(lyricState, position, onRetry = vm::retryLyrics, onSeek = vm.player::seekTo)
+            } else {
+                Box(Modifier.size(minOf(maxWidth, maxHeight) * .85f).clip(RoundedCornerShape(28.dp))
+                    .background(Color.White.copy(alpha = .15f))) {
+                    AsyncImage(model = Api.absolute(track.coverUrl), contentDescription = "封面", modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp)) {
+            ProgressSlider(vm, playerState, position)
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { vm.player.prev() }, modifier = Modifier.size(64.dp)) {
+                    Icon(Icons.Rounded.SkipPrevious, "上一首", Modifier.size(38.dp))
+                }
+                Spacer(Modifier.width(24.dp))
+                Box(Modifier.size(76.dp).clip(RoundedCornerShape(38.dp))
+                    .background(MaterialTheme.colorScheme.primary).clickable { vm.player.toggle() }, Alignment.Center) {
+                    Icon(if (playerState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        "播放/暂停", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(42.dp))
+                }
+                Spacer(Modifier.width(24.dp))
+                IconButton(onClick = { vm.player.next() }, modifier = Modifier.size(64.dp)) {
+                    Icon(Icons.Rounded.SkipNext, "下一首", Modifier.size(38.dp))
                 }
             }
         }
@@ -245,19 +206,8 @@ fun FullPlayerScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun ProgressSlider(vm: AppViewModel, playerState: PlayerState) {
-    var dragging by remember { mutableLongStateOf(-1L) }
-    var livePos by remember { mutableLongStateOf(0L) }
-
-    // 播放中每 500ms 轮询一次实时进度
-    androidx.compose.runtime.LaunchedEffect(
-        playerState.isPlaying, playerState.currentTrack
-    ) {
-        while (true) {
-            livePos = vm.player.currentPositionMs()
-            kotlinx.coroutines.delay(500)
-        }
-    }
+private fun ProgressSlider(vm: AppViewModel, playerState: PlayerState, livePos: Long) {
+    var dragging by remember(playerState.currentTrack) { mutableLongStateOf(-1L) }
 
     val duration = playerState.durationMs.coerceAtLeast(1L)
     val pos = if (dragging >= 0) dragging else livePos

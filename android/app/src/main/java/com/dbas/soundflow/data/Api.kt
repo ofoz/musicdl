@@ -51,6 +51,20 @@ object Api {
 
     suspend fun chart(id: String): ChartDetail = getChartJson("/api/charts/$id")
 
+    /** 携带曲目元数据，服务器重启或旧歌单 token 失效时也能查找歌词。 */
+    suspend fun lyrics(track: Track): String = withContext(Dispatchers.IO) {
+        val url = HttpUrlCompat.build("$BASE_URL/api/lyric/${track.token.ifBlank { "metadata" }}", mapOf(
+            "source" to track.source,
+            "song_name" to track.songName,
+            "singers" to track.singers,
+            "song_id" to track.identifier
+        ))
+        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            check(response.isSuccessful) { "歌词加载失败，请重试" }
+            json.decodeFromString<LyricResponse>(response.body?.string() ?: error("歌词返回空数据")).lyric
+        }
+    }
+
     /** 音源列表 */
     suspend fun sources(): List<Source> = withContext(Dispatchers.IO) {
         runCatching {
@@ -155,6 +169,9 @@ object Api {
 
 @Serializable
 private class SourcesResponse(val sources: List<Source> = emptyList())
+
+@Serializable
+private data class LyricResponse(val lyric: String = "")
 
 /** java.net.URLEncoder 的简单封装（避免 import 冲突） */
 private object HttpUrlCompat {
