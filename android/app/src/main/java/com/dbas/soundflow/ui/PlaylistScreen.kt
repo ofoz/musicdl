@@ -37,7 +37,6 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -59,6 +58,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
@@ -132,11 +133,10 @@ fun PlaylistScreen(vm: AppViewModel) {
                             )
                             Spacer(Modifier.height(12.dp))
                             Row {
-                                Button(
+                                OutlinedButton(
                                     onClick = { vm.saveParsedPlaylist() },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.primary
-                                    )
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                                    colors = playlistButtonColors()
                                 ) {
                                     Icon(Icons.Rounded.Save, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
@@ -251,7 +251,8 @@ private fun SyncImportCard(vm: AppViewModel) {
                     ),
                     keyboardActions = KeyboardActions(onDone = { submit() })
                 )
-                Button(onClick = { submit() }, enabled = valid && !loading,
+                OutlinedButton(onClick = { submit() }, enabled = valid && !loading,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), colors = playlistButtonColors(),
                     modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
                     if (loading) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -294,7 +295,8 @@ private fun ImportCard(
                     )
                 )
                 Spacer(Modifier.width(10.dp))
-                Button(
+                OutlinedButton(
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), colors = playlistButtonColors(),
                     onClick = { vm.parseAndPreview(link) },
                     enabled = link.isNotBlank()
                 ) {
@@ -402,3 +404,11 @@ private fun PlaylistCard(
         }
     }
 }
+
+/** 歌单操作与首页榜单采用同一组浅底、细边框配色。 */
+@Composable
+private fun playlistButtonColors() = ButtonDefaults.outlinedButtonColors(
+    containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF278665), .09f),
+    contentColor = MaterialTheme.colorScheme.onSurface,
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+)

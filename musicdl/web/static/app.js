@@ -3574,11 +3574,11 @@ function renderMyPlaylistsCards() {
         </div>
       `;
       actionButtonsHtml = `
-        <button class="pl-play-all-btn px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-xs transition flex items-center gap-1.5">
+        <button class="pl-play-all-btn soft-action px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
           <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           <span>播放此歌单</span>
         </button>
-        <button class="pl-toggle-tracks-btn px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-medium border border-slate-200 transition flex items-center gap-1">
+        <button class="pl-toggle-tracks-btn soft-action px-2.5 py-1.5 rounded-xl text-xs font-medium transition flex items-center gap-1">
           <span>曲目清单</span>
           <span class="pl-arrow text-[10px]">▼</span>
         </button>
@@ -3621,7 +3621,7 @@ function renderMyPlaylistsCards() {
             <!-- 内联重命名编辑态 (默认隐藏) -->
             <div class="pl-name-edit-box hidden items-center gap-1.5 min-w-0 my-0.5">
               <input type="text" class="pl-name-input px-2.5 py-1 text-xs border border-emerald-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-slate-800 font-semibold w-40 sm:w-56" value="${escapeHtml(pl.name)}" maxlength="40" placeholder="请输入歌单名称">
-              <button type="button" class="pl-rename-save-btn px-2 py-1 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-lg shadow-xs transition">保存</button>
+              <button type="button" class="pl-rename-save-btn soft-action px-2 py-1 text-xs font-semibold rounded-lg transition">保存</button>
               <button type="button" class="pl-rename-cancel-btn px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium rounded-lg transition">取消</button>
             </div>
 
