@@ -118,8 +118,7 @@ private fun ChartTile(chart: MusicChart, selected: Boolean, modifier: Modifier, 
     Card(
         onClick = onClick, modifier = modifier.semantics { this.selected = selected },
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(if (selected) 2.dp else 1.dp,
-            if (selected) colors.primary.copy(alpha = .6f) else colors.outline),
+        border = BorderStroke(1.dp, colors.outline),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer, contentColor = colors.onSurface)
     ) {
         Column(
