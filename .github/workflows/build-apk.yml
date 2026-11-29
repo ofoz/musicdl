@@ -22,9 +22,12 @@ jobs:
       # ubuntu-latest 已预装 Android SDK（/usr/local/lib/android/sdk，许可已接受）
       # AGP 会自动补装缺失的 platform/build-tools，无需 setup-android action
 
-      - name: Build Debug APK
+      - name: Test JavaScript decoder
+        run: node --test android/tests/qr_decoder.test.cjs
+
+      - name: Test and build APKs
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        run: ./gradlew testDebugUnitTest assembleDebug assembleDebugAndroidTest --no-daemon --stacktrace
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -32,3 +35,17 @@ jobs:
           name: SoundFlow-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Upload device test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SoundFlow-device-tests
+          path: android/app/build/outputs/apk/androidTest/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SoundFlow-test-reports
+          path: android/app/build/reports/tests/

@@ -2,11 +2,12 @@ package com.dbas.soundflow.data
 
 import android.content.Context
 import kotlinx.serialization.encodeToString
+import java.io.IOException
 
 /** 本地歌单持久化（SharedPreferences + JSON） */
-class PlaylistStore(context: Context) {
+class PlaylistStore(context: Context, preferenceName: String = "soundflow_playlists") {
 
-    private val prefs = context.getSharedPreferences("soundflow_playlists", Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(preferenceName, Context.MODE_PRIVATE)
 
     fun load(): List<Playlist> {
         val raw = prefs.getString("playlists", null) ?: return emptyList()
@@ -14,7 +15,10 @@ class PlaylistStore(context: Context) {
     }
 
     fun save(playlists: List<Playlist>) {
-        prefs.edit().putString("playlists", AppJson.encodeToString(playlists)).apply()
+        // 调用方在 IO 线程执行；确认落盘后再提示导入成功。
+        if (!prefs.edit().putString("playlists", AppJson.encodeToString(playlists)).commit()) {
+            throw IOException("歌单保存失败，请检查手机存储空间后重试")
+        }
     }
 
     fun upsert(playlist: Playlist): List<Playlist> {
@@ -26,8 +30,12 @@ class PlaylistStore(context: Context) {
     }
 
     fun upsertAll(playlists: List<Playlist>): List<Playlist> {
-        var current = load()
-        for (p in playlists) current = upsert(p)
+        val current = load().toMutableList()
+        for (playlist in playlists) {
+            val index = current.indexOfFirst { it.name == playlist.name }
+            if (index >= 0) current[index] = playlist else current.add(0, playlist)
+        }
+        save(current)
         return current
     }
 

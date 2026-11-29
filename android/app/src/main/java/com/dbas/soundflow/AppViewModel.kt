@@ -7,12 +7,15 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dbas.soundflow.data.Api
-import com.dbas.soundflow.data.BASE_URL
+import com.dbas.soundflow.data.SyncQrContent
 import com.dbas.soundflow.data.Playlist
 import com.dbas.soundflow.data.PlaylistParseResult
 import com.dbas.soundflow.data.PlaylistStore
 import com.dbas.soundflow.data.Track
 import com.dbas.soundflow.playback.PlayerController
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -114,9 +117,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val result = _parseResult.value ?: return
         if (result.tracks.isEmpty()) return
         viewModelScope.launch {
-            _playlists.value = store.upsert(
-                Playlist(name = result.title.ifEmpty { "未命名歌单" }, tracks = result.tracks)
-            )
+            try {
+                _playlists.value = withContext(Dispatchers.IO) {
+                    store.upsert(Playlist(name = result.title.ifEmpty { "未命名歌单" }, tracks = result.tracks))
+                }
+            } catch (_: Exception) {
+                _syncMessage.value = "歌单保存失败，请重试"
+                return@launch
+            }
             _parseResult.value = null
             _syncMessage.value = "已保存「${result.title}」（${result.tracks.size} 首）"
         }
@@ -124,31 +132,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearParseResult() { _parseResult.value = null }
 
-    /** 扫码/手动导入：内容可为完整同步链接（base_url/#sync=token）或裸 token */
+    /** 兼容网页的在线同步链接、离线 SF1 码及 JSON 歌单备份。 */
     fun importFromQr(raw: String) {
-        val text = raw.trim()
-        val (baseUrl, token) = if (text.contains("#sync=")) {
-            val tokenPart = text.split("#sync=").getOrNull(1)?.split("&")?.firstOrNull()?.trim() ?: ""
-            val base = if (text.startsWith("http")) {
-                text.split("#sync=")[0].trimEnd('/')
-            } else BASE_URL
-            base to tokenPart
-        } else {
-            BASE_URL to text
-        }
-        if (token.isEmpty()) {
-            _syncMessage.value = "二维码或链接中未找到同步码（#sync=）"
-            return
-        }
         viewModelScope.launch {
-            val resp = Api.syncGet(token, baseUrl)
-            val playlists = resp.data?.playlists
-            if (resp.success && !playlists.isNullOrEmpty()) {
-                _playlists.value = store.upsertAll(playlists)
-                val total = playlists.sumOf { it.tracks.size }
-                _syncMessage.value = "已导入 ${playlists.size} 个歌单（共 $total 首）"
-            } else {
-                _syncMessage.value = resp.error ?: "同步码已过期或数据为空"
+            try {
+                val playlists = when (val content = SyncQrContent.parse(raw)) {
+                    is SyncQrContent.Backup -> content.payload.playlists
+                    is SyncQrContent.Remote -> {
+                        val response = Api.syncGet(content.token, content.baseUrl)
+                        check(response.success) { response.error ?: "同步码已过期，请重新生成" }
+                        response.data?.playlists.orEmpty()
+                    }
+                }
+                require(playlists.isNotEmpty()) { "二维码中没有可导入的歌单" }
+                _playlists.value = withContext(Dispatchers.IO) { store.upsertAll(playlists) }
+                _syncMessage.value = "已导入 ${playlists.size} 个歌单（共 ${playlists.sumOf { it.tracks.size }} 首）"
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _syncMessage.value = e.message ?: "导入失败，请重试"
             }
         }
     }
@@ -156,7 +158,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun consumeSyncMessage() { _syncMessage.value = null }
 
     fun deletePlaylist(name: String) {
-        viewModelScope.launch { _playlists.value = store.delete(name) }
+        viewModelScope.launch {
+            try {
+                _playlists.value = withContext(Dispatchers.IO) { store.delete(name) }
+            } catch (_: Exception) {
+                _syncMessage.value = "删除歌单失败，请重试"
+            }
+        }
     }
 
     override fun onCleared() {
