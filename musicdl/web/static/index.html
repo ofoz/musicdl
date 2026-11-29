@@ -555,21 +555,29 @@
           </svg>
         </div>
 
-        <div class="p-3 sm:p-4 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
-          <label for="syncCodeInput" class="text-xs font-semibold text-emerald-900">输入另一台设备生成的同步码</label>
-          <form id="syncCodeForm" class="flex gap-2">
-            <input id="syncCodeInput" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required placeholder="六位数字同步码" class="min-w-0 flex-1 rounded-xl border border-emerald-200 px-3 py-2 font-mono text-base tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-400">
-            <button id="importSyncCodeBtn" type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">同步歌单</button>
-          </form>
-          <button id="scanQrConfigBtn" class="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 underline underline-offset-4" title="扫码恢复配置与歌单">
-            <svg class="w-3.5 h-3.5 shrink-0 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-            <span>扫码恢复</span>
-        </button>
-          <p id="syncCodeStatus" class="text-xs text-emerald-800" role="status" aria-live="polite">在导出设备点击「生成同步码」，输入后合并到当前设备。</p>
-        </div>
+        <details id="syncImportDetails" class="group rounded-xl bg-emerald-50 border border-emerald-200">
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-2 p-3 sm:p-4 text-xs font-semibold text-emerald-900 [&::-webkit-details-marker]:hidden">
+            <span>同步码导入</span>
+            <svg class="w-4 h-4 shrink-0 transition-transform group-open:rotate-180" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m6 9 6 6 6-6" />
+            </svg>
+          </summary>
+          <div class="px-3 pb-3 sm:px-4 sm:pb-4 space-y-2">
+            <label for="syncCodeInput" class="text-xs font-semibold text-emerald-900">输入另一台设备生成的同步码</label>
+            <form id="syncCodeForm" class="flex gap-2">
+              <input id="syncCodeInput" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required placeholder="六位数字同步码" class="min-w-0 flex-1 rounded-xl border border-emerald-200 px-3 py-2 font-mono text-base tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-400">
+              <button id="importSyncCodeBtn" type="submit" class="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white disabled:opacity-50">同步歌单</button>
+            </form>
+            <button id="scanQrConfigBtn" class="inline-flex items-center gap-1 text-xs font-medium text-emerald-800 underline underline-offset-4" title="扫码恢复配置与歌单">
+              <svg class="w-3.5 h-3.5 shrink-0 text-emerald-700" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span>扫码恢复</span>
+            </button>
+            <p id="syncCodeStatus" class="text-xs text-emerald-800" role="status" aria-live="polite">在导出设备点击「生成同步码」，输入后合并到当前设备。</p>
+          </div>
+        </details>
 
         <!-- 导入新歌单快速输入面板 (规整分行，防止标题与平台说明文字折行撞车) -->
         <div class="p-3 sm:p-4 rounded-xl bg-slate-50/80 border border-slate-200/90 space-y-2.5">

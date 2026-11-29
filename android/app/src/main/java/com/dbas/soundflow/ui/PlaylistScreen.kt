@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,7 +60,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dbas.soundflow.AppViewModel
@@ -191,6 +195,8 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun SyncImportCard(vm: AppViewModel) {
+    var showInput by remember { mutableStateOf(false) }
+    val focusManager = LocalFocusManager.current
     var code by rememberSaveable { mutableStateOf("") }
     var useLink by rememberSaveable { mutableStateOf(false) }
     var legacyLink by rememberSaveable { mutableStateOf("") }
@@ -200,56 +206,69 @@ private fun SyncImportCard(vm: AppViewModel) {
     val valid = if (useLink) input.isNotBlank() else code.matches(Regex("[0-9]{6}"))
     val submit = { if (valid && !loading) vm.importSync(input) }
 
-    Card(shape = RoundedCornerShape(20.dp),
+    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .35f)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface
         )
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Sync, null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
-                Text("跨设备同步", style = MaterialTheme.typography.titleLarge)
-            }
-            Text("在网页「我的歌单」中生成同步码，将歌单带到手机。", style = MaterialTheme.typography.bodyMedium)
-            OutlinedTextField(
-                value = if (useLink) legacyLink else code,
-                onValueChange = { value ->
-                    if (useLink) legacyLink = value else code = value.filter { it in '0'..'9' }.take(6)
-                },
+        Row(
+            modifier = Modifier.fillMaxWidth().clickable(
                 enabled = !loading,
-                label = { Text(if (useLink) "同步链接" else "六位数字同步码") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                textStyle = if (useLink) MaterialTheme.typography.bodyMedium else TextStyle(
-                    fontFamily = FontFamily.Monospace, fontSize = 30.sp, letterSpacing = 8.sp, textAlign = TextAlign.Center
-                ),
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = if (useLink) KeyboardType.Uri else KeyboardType.NumberPassword,
-                    imeAction = ImeAction.Done
-                ),
-                keyboardActions = KeyboardActions(onDone = { submit() })
-            )
-            Button(onClick = { submit() }, enabled = valid && !loading,
-                modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
-                if (loading) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("正在同步…")
-                } else Text("同步到手机")
+                role = Role.Button,
+                onClickLabel = if (showInput) "收起同步码输入" else "展开同步码输入"
+            ) {
+                focusManager.clearFocus()
+                showInput = !showInput
+            }.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.Sync, null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(10.dp))
+            Text("同步码导入", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Icon(Icons.Rounded.ExpandMore, null, modifier = Modifier.rotate(if (showInput) 180f else 0f))
+        }
+        AnimatedVisibility(visible = showInput) {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("在网页「我的歌单」中生成同步码，将歌单带到手机。", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = if (useLink) legacyLink else code,
+                    onValueChange = { value ->
+                        if (useLink) legacyLink = value else code = value.filter { it in '0'..'9' }.take(6)
+                    },
+                    enabled = !loading,
+                    label = { Text(if (useLink) "同步链接" else "六位数字同步码") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    textStyle = if (useLink) MaterialTheme.typography.bodyMedium else TextStyle(
+                        fontFamily = FontFamily.Monospace, fontSize = 30.sp, letterSpacing = 8.sp, textAlign = TextAlign.Center
+                    ),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = if (useLink) KeyboardType.Uri else KeyboardType.NumberPassword,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(onDone = { submit() })
+                )
+                Button(onClick = { submit() }, enabled = valid && !loading,
+                    modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                    if (loading) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text("正在同步…")
+                    } else Text("同步到手机")
+                }
+                status?.let {
+                    Text(it.message, style = MaterialTheme.typography.bodyMedium,
+                        color = if (it.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                }
+                androidx.compose.material3.TextButton(onClick = { useLink = !useLink }, enabled = !loading) {
+                    Text(if (useLink) "使用六位同步码" else "使用已有同步链接")
+                }
+                Text("同步码 15 分钟内有效 · 导入后自动保存在本机", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            status?.let {
-                Text(it.message, style = MaterialTheme.typography.bodyMedium,
-                    color = if (it.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
-            }
-            androidx.compose.material3.TextButton(onClick = { useLink = !useLink }, enabled = !loading) {
-                Text(if (useLink) "使用六位同步码" else "使用已有同步链接")
-            }
-            Text("同步码 15 分钟内有效 · 导入后自动保存在本机", style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
