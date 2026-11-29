@@ -144,10 +144,12 @@
       <!-- 默认首页：公开榜单及可直接播放的曲目。 -->
       <section id="chartsHome" class="space-y-4" aria-label="音乐榜单">
         <div>
-          <h2 class="text-xl sm:text-2xl font-bold text-slate-800">今天，听点什么</h2>
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="text-xl sm:text-2xl font-bold text-slate-800 whitespace-nowrap">今天，听点什么</h2>
+            <select id="chartPlatforms" class="soft-action chart-platform-select rounded-xl px-3 py-2 text-xs sm:text-sm" aria-label="榜单平台"></select>
+          </div>
           <p class="mt-1 text-xs sm:text-sm text-slate-500">选择音乐平台，发现下一首喜欢的歌</p>
         </div>
-        <div id="chartPlatforms" class="flex flex-wrap gap-2" role="group" aria-label="榜单平台"></div>
         <div id="chartsGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
         <div class="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-sm">
           <div class="flex flex-wrap items-center gap-2 p-4 border-b border-slate-100">

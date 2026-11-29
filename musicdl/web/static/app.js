@@ -418,16 +418,16 @@ function renderChartPlatforms() {
   chartPlatforms.replaceChildren();
   const platforms = new Map(chartsCatalog.map(chart => [chartPlatformId(chart), chart.source_label || 'QQ音乐']));
   platforms.forEach((label, id) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'soft-action chart-platform px-4 py-2 rounded-xl text-xs sm:text-sm';
-    button.textContent = label;
-    button.setAttribute('aria-label', '榜单平台：' + label);
-    button.setAttribute('aria-pressed', String(id === selectedChartPlatform));
-    button.onclick = () => { if (id !== selectedChartPlatform) selectChartPlatform(id); };
-    chartPlatforms.appendChild(button);
+    const option = document.createElement('option');
+    option.value = id;
+    option.textContent = label;
+    chartPlatforms.appendChild(option);
   });
+  chartPlatforms.value = selectedChartPlatform;
 }
+
+chartPlatforms.onchange = () => selectChartPlatform(chartPlatforms.value);
+
 
 function renderChartCards() {
   chartsGrid.replaceChildren();

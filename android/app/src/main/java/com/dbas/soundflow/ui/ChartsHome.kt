@@ -1,7 +1,5 @@
 package com.dbas.soundflow.ui
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -11,6 +9,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,29 +39,43 @@ fun ChartsHome(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("今天，听点什么", style = MaterialTheme.typography.headlineSmall)
+            var platformMenu by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("今天，听点什么", style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box {
+                    OutlinedButton(
+                        onClick = { platformMenu = true }, enabled = charts.isNotEmpty(),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF278665), .09f),
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) {
+                        Text(charts.firstOrNull { it.platform == platform }?.sourceLabel ?: "选择平台")
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = "选择榜单平台", Modifier.size(20.dp))
+                    }
+                    DropdownMenu(expanded = platformMenu, onDismissRequest = { platformMenu = false }) {
+                        charts.distinctBy { it.platform }.forEach { chart ->
+                            DropdownMenuItem(
+                                text = { Text(chart.sourceLabel,
+                                    fontWeight = if (chart.platform == platform) FontWeight.SemiBold else FontWeight.Normal) },
+                                modifier = Modifier.semantics { selected = chart.platform == platform },
+                                onClick = {
+                                    platformMenu = false
+                                    if (chart.platform != platform) vm.selectChartPlatform(chart.platform)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(6.dp))
             Text("选择音乐平台，发现下一首喜欢的歌", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        item {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                charts.distinctBy { it.platform }.forEach { chart ->
-                    val active = chart.platform == platform
-                    OutlinedButton(
-                        onClick = { if (!active) vm.selectChartPlatform(chart.platform) },
-                        modifier = Modifier.semantics { selected = active },
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF278665), if (active) .14f else .04f),
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) { Text(chart.sourceLabel, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
-                }
-            }
         }
         items(charts.filter { it.platform == platform }.chunked(2)) { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
