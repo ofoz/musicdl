@@ -25,6 +25,7 @@ from pathlib import Path
 from flask import Flask, request, Response, jsonify, send_from_directory, stream_with_context, redirect
 
 from .sync import create_sync_blueprint
+from .charts import create_charts_blueprint
 
 from musicdl import musicdl
 from musicdl.modules.sources import MusicClientBuilder, BuildMusicClient
@@ -483,6 +484,26 @@ def search_stream(keyword, sources):
 
 # Flask App
 app = Flask(__name__, static_folder=None)
+
+
+def chart_track_to_payload(track):
+    """保留 QQ 榜单原始曲目标识及版本，注册后由现有播放链路按需解析音频。"""
+    album = track.get('album') or {}
+    album_mid = album.get('mid') or ''
+    seconds = int(track.get('interval') or 0)
+    song = SongInfo(
+        source='QQMusicClient', raw_data={'search': track, 'download': {}, 'lyric': {}},
+        song_name=track.get('title') or track['name'],
+        singers=' / '.join(s.get('name', '') for s in track.get('singer', []) if s.get('name')),
+        album=album.get('title') or album.get('name') or '',
+        identifier=str(track['mid']), duration=f'{seconds // 60:02d}:{seconds % 60:02d}',
+        cover_url=f'https://y.gtimg.cn/music/photo_new/T002R300x300M000{album_mid}.jpg' if album_mid else '',
+    )
+    token = REGISTRY.add(song, 'QQMusicClient')
+    return track_to_payload(song, token, 'QQMusicClient')
+
+
+app.register_blueprint(create_charts_blueprint(chart_track_to_payload))
 
 
 @app.route('/')

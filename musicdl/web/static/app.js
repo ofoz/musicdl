@@ -339,6 +339,7 @@ async function init() {
   updateFormatBadge();
   updateMyPlaylistsBadge();
   checkUrlSyncOnStartup();
+  loadCharts();
 
   try {
     const res = await fetch('/api/sources');
@@ -355,6 +356,139 @@ async function init() {
     statusText.innerText = '加载音源列表失败: ' + err.message;
   }
 }
+
+// 首页榜单只管理浏览数据，用户点击播放时才替换正在播放的队列。
+const chartsHome = document.getElementById('chartsHome');
+const chartsGrid = document.getElementById('chartsGrid');
+const chartTitle = document.getElementById('chartTitle');
+const chartMeta = document.getElementById('chartMeta');
+const chartStatus = document.getElementById('chartStatus');
+const chartTracks = document.getElementById('chartTracks');
+const playChartBtn = document.getElementById('playChartBtn');
+const refreshChartBtn = document.getElementById('refreshChartBtn');
+const searchResultsCard = document.getElementById('searchResultsCard');
+let chartsCatalog = [];
+let selectedChart = null;
+let selectedChartData = null;
+let chartRequest = 0;
+let chartAbort = null;
+const chartCache = new Map();
+
+function showChartsHome() {
+  chartRequest++;
+  if (state.eventSource) { state.eventSource.close(); state.eventSource = null; }
+  searchInput.value = '';
+  resetSearchBtn();
+  chartsHome.classList.remove('hidden');
+  searchResultsCard.classList.add('hidden');
+  // 队列及当前音频保持播放，首页可以继续浏览其他榜单。
+  if (selectedChartData) renderChartDetail(selectedChartData);
+  else if (selectedChart) selectChart(selectedChart);
+  else loadCharts();
+}
+
+async function loadCharts() {
+  try {
+    const data = await safeFetchJson('/api/charts');
+    if (!Array.isArray(data.charts) || !data.charts.length) throw new Error('暂时没有可用榜单');
+    chartsCatalog = data.charts;
+    selectChart(chartsCatalog[0]);
+  } catch (error) {
+    chartStatus.classList.remove('hidden');
+    chartStatus.textContent = '榜单暂时无法加载，请点击刷新重试';
+    refreshChartBtn.disabled = false;
+  }
+}
+
+function renderChartCards() {
+  chartsGrid.replaceChildren();
+  chartsCatalog.forEach(chart => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'rounded-2xl p-4 sm:p-5 text-left text-white shadow-sm transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-500';
+    const color = /^#[0-9a-f]{6}$/i.test(chart.color) ? chart.color : '#177e70';
+    button.style.background = `linear-gradient(125deg, ${color}, ${color}bb)`;
+    button.setAttribute('aria-pressed', String(chart.id === selectedChart?.id));
+    button.setAttribute('aria-label', '查看' + chart.title);
+    button.innerHTML = `<span class="block text-xl sm:text-2xl font-bold">${escapeHtml(chart.title)}</span>
+      <span class="block mt-1 text-[11px] sm:text-xs">${escapeHtml(chart.subtitle)}</span>
+      <span class="block mt-4 text-[10px] sm:text-xs opacity-80">QQ音乐 · ${chart.id === selectedChart?.id ? '正在查看' : '点击查看'}</span>`;
+    button.onclick = () => selectChart(chart);
+    chartsGrid.appendChild(button);
+  });
+}
+
+async function selectChart(chart, refresh = false) {
+  const request = ++chartRequest;
+  chartAbort?.abort();
+  chartAbort = new AbortController();
+  selectedChart = chart;
+  selectedChartData = null;
+  chartTitle.textContent = chart.title;
+  chartMeta.textContent = 'QQ音乐 · 点击歌曲即可播放';
+  chartTracks.replaceChildren();
+  playChartBtn.disabled = true;
+  refreshChartBtn.disabled = true;
+  chartStatus.classList.remove('hidden');
+  chartStatus.textContent = '正在获取 QQ 音乐榜单…';
+  renderChartCards();
+  try {
+    const cached = chartCache.get(chart.id);
+    let detail;
+    if (!refresh && cached && Date.now() - cached.time < 600000) detail = cached.data;
+    else {
+      detail = await safeFetchJson('/api/charts/' + encodeURIComponent(chart.id), { signal: chartAbort.signal });
+      if (detail.error || !detail.tracks?.length) throw new Error(detail.error || '榜单暂未返回曲目');
+      chartCache.set(chart.id, { data: detail, time: Date.now() });
+    }
+    if (request !== chartRequest) return;
+    selectedChartData = detail;
+    renderChartDetail(detail);
+  } catch (error) {
+    if (request !== chartRequest || error.name === 'AbortError') return;
+    chartStatus.textContent = '榜单暂时无法加载，请点击刷新重试';
+  } finally {
+    if (request === chartRequest) refreshChartBtn.disabled = false;
+  }
+}
+
+function renderChartDetail(detail) {
+  chartStatus.classList.add('hidden');
+  chartMeta.textContent = `QQ音乐 · ${detail.tracks.length} 首 · ${detail.stale ? '最近一次缓存' : (detail.update_time || '以平台更新为准')}`;
+  playChartBtn.disabled = false;
+  refreshChartBtn.disabled = false;
+  chartTracks.replaceChildren();
+  detail.tracks.forEach((track, index) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'flex items-center gap-3 w-full px-4 py-3 text-left hover:bg-emerald-50/70 transition';
+    button.setAttribute('aria-label', `播放 ${track.song_name} ${track.singers}`);
+    button.innerHTML = `<span class="w-6 shrink-0 font-mono text-sm ${index < 3 ? 'font-bold text-emerald-600' : 'text-slate-400'}">${index + 1}</span>
+      <img class="w-11 h-11 rounded-lg object-cover bg-slate-100 shrink-0" loading="lazy" src="${escapeHtml(track.cover_url || '')}" alt="">
+      <span class="flex-1 min-w-0"><span class="block truncate text-sm font-medium text-slate-800">${escapeHtml(track.song_name)}</span>
+      <span class="block truncate text-xs text-slate-500 mt-1">${escapeHtml(track.singers)}</span></span>
+      <span class="text-[11px] text-slate-400 shrink-0">${escapeHtml(track.duration)}</span>
+      <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`;
+    button.onclick = () => playChartTrack(index);
+    item.appendChild(button);
+    chartTracks.appendChild(item);
+  });
+}
+
+function playChartTrack(index) {
+  if (!selectedChartData?.tracks[index]) return;
+  if (state.eventSource) { state.eventSource.close(); state.eventSource = null; }
+  state.tracksSource = 'playlist';
+  state.tracks = selectedChartData.tracks.map(track => ({ ...track, from_playlist: true }));
+  resultsTableBody.replaceChildren();
+  state.tracks.forEach((track, row) => appendTrackRow(track, row));
+  playTrack(index);
+}
+
+playChartBtn.onclick = () => playChartTrack(0);
+refreshChartBtn.onclick = () => selectedChart ? selectChart(selectedChart, true) : loadCharts();
+document.getElementById('backToChartsBtn').onclick = showChartsHome;
 
 function updateSourcesCountBadge() {
   if (sourcesCountBadge) {
@@ -763,6 +897,7 @@ function goHome() {
 
   // 5) 回到主视图并瞬间置顶
   showSearchView();
+  showChartsHome();
   window.scrollTo(0, 0);
   document.documentElement.scrollTop = 0;
   document.body.scrollTop = 0;
@@ -845,6 +980,8 @@ function updateSearchBtnState(stateType, extra) {
 function performSearch() {
   const keyword = searchInput.value.trim();
   if (!keyword) return;
+  chartsHome.classList.add('hidden');
+  searchResultsCard.classList.remove('hidden');
 
   if (state.eventSource) {
     state.eventSource.close();
@@ -1090,6 +1227,7 @@ searchInput.onkeydown = (e) => {
   if (e.key === 'Enter') performSearch();
 };
 searchInput.oninput = () => {
+  if (!searchInput.value.trim()) showChartsHome();
   if (!state.eventSource) {
     resetSearchBtn();
   }
@@ -2830,6 +2968,8 @@ async function loadAndPlayPlaylist(tracks, targetIdx = 0) {
   closePlaylistsModal();
   showSearchView();
   state.tracksSource = 'playlist';
+  chartsHome.classList.add('hidden');
+  searchResultsCard.classList.remove('hidden');
   const playlistTracks = (tracks || []).map(t => ({ ...t, from_playlist: true }));
   state.tracks = playlistTracks;
   resultsTableBody.innerHTML = '';

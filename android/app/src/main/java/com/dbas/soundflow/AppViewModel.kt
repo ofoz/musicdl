@@ -12,6 +12,8 @@ import com.dbas.soundflow.data.Playlist
 import com.dbas.soundflow.data.PlaylistParseResult
 import com.dbas.soundflow.data.PlaylistStore
 import com.dbas.soundflow.data.Track
+import com.dbas.soundflow.data.MusicChart
+import com.dbas.soundflow.data.ChartDetail
 import com.dbas.soundflow.playback.PlayerController
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +54,21 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val syncStatus: StateFlow<SyncStatus?> = _syncStatus
     data class SyncStatus(val message: String, val success: Boolean)
 
+    // 榜单与个人歌单分别保存；浏览榜单不会向本地歌单写入任何内容。
+    private val _charts = MutableStateFlow<List<MusicChart>>(emptyList())
+    val charts: StateFlow<List<MusicChart>> = _charts
+    data class ChartState(
+        val chart: MusicChart? = null,
+        val detail: ChartDetail? = null,
+        val loading: Boolean = true,
+        val error: String? = null
+    )
+    private val _chartState = MutableStateFlow(ChartState())
+    val chartState: StateFlow<ChartState> = _chartState
+    private var chartJob: Job? = null
+    private var chartRequest = 0
+    private val chartCache = mutableMapOf<String, Pair<Long, ChartDetail>>()
+
     // ---- UI ----
     var showFullPlayer by mutableStateOf(false)
         private set
@@ -61,6 +78,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         _playlists.value = store.load()
+        loadCharts()
+    }
+
+    fun loadCharts() {
+        chartJob?.cancel()
+        val request = ++chartRequest
+        _chartState.value = ChartState()
+        chartJob = viewModelScope.launch {
+            try {
+                val list = Api.charts()
+                check(list.isNotEmpty()) { "暂时没有可用榜单，请稍后重试" }
+                if (request != chartRequest) return@launch
+                _charts.value = list
+                selectChart(list.first())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == chartRequest) _chartState.value = ChartState(loading = false, error = e.message)
+            }
+        }
+    }
+
+    fun selectChart(chart: MusicChart, refresh: Boolean = false) {
+        chartJob?.cancel()
+        val request = ++chartRequest
+        val cached = chartCache[chart.id]?.takeIf {
+            android.os.SystemClock.elapsedRealtime() - it.first < 600_000
+        }?.second
+        _chartState.value = ChartState(chart = chart, detail = cached, loading = cached == null || refresh)
+        if (cached != null && !refresh) return
+        chartJob = viewModelScope.launch {
+            try {
+                val detail = Api.chart(chart.id)
+                check(detail.tracks.isNotEmpty()) { "该榜单暂未返回曲目，请稍后重试" }
+                if (request != chartRequest) return@launch
+                chartCache[chart.id] = android.os.SystemClock.elapsedRealtime() to detail
+                _chartState.value = ChartState(chart, detail, loading = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (request == chartRequest) _chartState.value = ChartState(chart, cached, false, e.message)
+            }
+        }
+    }
+
+    fun playFromChart(index: Int) {
+        val tracks = _chartState.value.detail?.tracks.orEmpty()
+        if (index !in tracks.indices) return
+        player.playQueue(tracks, index)
+        showFullPlayer = true
     }
 
     fun openFullPlayer() { showFullPlayer = true }

@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -54,7 +55,7 @@ fun SearchScreen(vm: AppViewModel) {
         // 搜索框
         TextField(
             value = keyword,
-            onValueChange = { keyword = it },
+            onValueChange = { keyword = it; if (it.isBlank()) vm.search("") },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -88,6 +89,15 @@ fun SearchScreen(vm: AppViewModel) {
                 unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
             )
         )
+
+        if (state == AppViewModel.SearchState.Idle) {
+            ChartsHome(vm)
+            return@Column
+        }
+
+        TextButton(onClick = { keyword = ""; vm.search("") }, modifier = Modifier.padding(horizontal = 8.dp)) {
+            Text("返回音乐榜单")
+        }
 
         // 状态行
         val statusText = when (val s = state) {

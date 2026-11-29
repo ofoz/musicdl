@@ -59,6 +59,28 @@ data class PlaylistParseResult(
 @Serializable
 data class PlayUrlRequest(val url: String)
 
+/** 公开排行榜及可播放曲目，使用与搜索结果一致的音频接口。 */
+@Serializable
+data class MusicChart(
+    val id: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val color: String = "#177e70",
+    @kotlinx.serialization.SerialName("source_label") val sourceLabel: String = "QQ音乐"
+)
+
+@Serializable
+data class ChartsResponse(val charts: List<MusicChart> = emptyList())
+
+@Serializable
+data class ChartDetail(
+    val id: String = "",
+    val title: String = "",
+    val tracks: List<Track> = emptyList(),
+    @kotlinx.serialization.SerialName("update_time") val updateTime: String = "",
+    val stale: Boolean = false
+)
+
 /** 扫码同步数据（网页端 getFullBackupPayload 的结构） */
 @Serializable
 data class SyncPayload(

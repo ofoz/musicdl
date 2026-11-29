@@ -38,6 +38,19 @@ object Api {
         else -> "$BASE_URL/$url"
     }
 
+    private suspend inline fun <reified T> getChartJson(path: String): T = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url("$BASE_URL$path").build()).execute().use { response ->
+            check(response.isSuccessful) {
+                "榜单暂时无法加载，请稍后重试"
+            }
+            json.decodeFromString<T>(response.body?.string() ?: error("榜单返回空数据"))
+        }
+    }
+
+    suspend fun charts(): List<MusicChart> = getChartJson<ChartsResponse>("/api/charts").charts
+
+    suspend fun chart(id: String): ChartDetail = getChartJson("/api/charts/$id")
+
     /** 音源列表 */
     suspend fun sources(): List<Source> = withContext(Dispatchers.IO) {
         runCatching {
