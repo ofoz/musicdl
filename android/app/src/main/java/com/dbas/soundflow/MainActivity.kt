@@ -31,7 +31,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dbas.soundflow.ui.FullPlayerScreen
 import com.dbas.soundflow.ui.MiniPlayerBar
 import com.dbas.soundflow.ui.PlaylistScreen
-import com.dbas.soundflow.ui.QrScanScreen
 import com.dbas.soundflow.ui.SearchScreen
 import com.dbas.soundflow.ui.SoundFlowTheme
 
@@ -62,19 +61,6 @@ private object Tabs {
 fun SoundFlowApp() {
     val vm: AppViewModel = viewModel()
     var tab by remember { mutableIntStateOf(Tabs.SEARCH) }
-    var scanning by remember { mutableStateOf(false) }
-
-    if (scanning) {
-        QrScanScreen(
-            onResult = {
-                scanning = false
-                vm.importFromQr(it)
-            },
-            onClose = { scanning = false }
-        )
-        return
-    }
-
     Scaffold(
         bottomBar = {
             if (!vm.showFullPlayer) {
@@ -111,7 +97,7 @@ fun SoundFlowApp() {
         Box(Modifier.padding(padding)) {
             when (tab) {
                 Tabs.SEARCH -> SearchScreen(vm)
-                Tabs.PLAYLIST -> PlaylistScreen(vm, onScanQr = { scanning = true })
+                Tabs.PLAYLIST -> PlaylistScreen(vm)
             }
         }
     }

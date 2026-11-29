@@ -299,6 +299,13 @@ const qrExportNetBadge = document.getElementById('qrExportNetBadge');
 const qrExportNetBadgeText = document.getElementById('qrExportNetBadgeText');
 const downloadQrImgBtn = document.getElementById('downloadQrImgBtn');
 const copyQrCodeTextBtn = document.getElementById('copyQrCodeTextBtn');
+const syncCodePanel = document.getElementById('syncCodePanel');
+const syncCodeValue = document.getElementById('syncCodeValue');
+const copySyncCodeBtn = document.getElementById('copySyncCodeBtn');
+const syncCodeInput = document.getElementById('syncCodeInput');
+const syncCodeForm = document.getElementById('syncCodeForm');
+const importSyncCodeBtn = document.getElementById('importSyncCodeBtn');
+const syncCodeStatus = document.getElementById('syncCodeStatus');
 
 // QR Scan Modal Elements
 const qrScanModal = document.getElementById('qrScanModal');
@@ -3841,7 +3848,10 @@ async function showQrExportModal() {
   const totalTracks = playlists.reduce((acc, p) => acc + (p.tracks ? p.tracks.length : 0), 0);
 
   if (qrExportNetBadge) qrExportNetBadge.classList.add('hidden');
-  qrExportSummaryText.innerText = '正在智能研判网络环境并生成同步码...';
+  qrExportSummaryText.innerText = '正在生成同步码...';
+  if (syncCodePanel) syncCodePanel.classList.add('hidden');
+  if (syncCodeValue) syncCodeValue.textContent = '';
+  delete qrExportModal.dataset.syncCode;
   qrExportCanvasWrapper.innerHTML = '<div class="flex items-center justify-center h-full text-xs text-slate-400">正在生成二维码...</div>';
   qrExportModal.classList.remove('hidden');
 
@@ -3855,6 +3865,11 @@ async function showQrExportModal() {
     });
 
     if (res && res.success && res.token && res.sync_url) {
+      if (/^[0-9]{6}$/.test(res.sync_code || '')) {
+        qrExportModal.dataset.syncCode = res.sync_code;
+        if (syncCodeValue) syncCodeValue.textContent = res.sync_code;
+        if (syncCodePanel) syncCodePanel.classList.remove('hidden');
+      }
       qrExportCanvasWrapper.innerHTML = '';
       currentQrInstance = new QRCode(qrExportCanvasWrapper, {
         text: res.sync_url,
@@ -3980,6 +3995,40 @@ if (copyQrCodeTextBtn) {
     }
   };
 }
+
+// 数字码路径不申请摄像头权限；旧二维码和链接继续兼容。
+if (copySyncCodeBtn) copySyncCodeBtn.onclick = async () => {
+  const code = qrExportModal.dataset.syncCode;
+  if (!code) return;
+  try {
+    await navigator.clipboard.writeText(code);
+    showToast('已复制同步码');
+  } catch (_) {
+    fallbackCopy(code);
+  }
+};
+
+if (syncCodeInput) syncCodeInput.addEventListener('input', () => {
+  syncCodeInput.value = syncCodeInput.value.replace(/[^0-9]/g, '').slice(0, 6);
+});
+if (syncCodeForm) syncCodeForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const code = syncCodeInput.value.trim();
+  if (!/^[0-9]{6}$/.test(code) || importSyncCodeBtn.disabled) return;
+  importSyncCodeBtn.disabled = true;
+  syncCodeStatus.textContent = '正在同步歌单…';
+  try {
+    const res = await safeFetchJson(`/api/sync/get/${code}`);
+    if (!res.success || !res.data) throw new Error(res.error || '同步码已过期或不存在');
+    if (!applyRestoredConfig(res.data)) throw new Error('同步数据无效');
+    syncCodeInput.value = '';
+    syncCodeStatus.textContent = '同步成功，歌单已保存到当前设备';
+  } catch (error) {
+    syncCodeStatus.textContent = error.message || '同步失败，请重试';
+  } finally {
+    importSyncCodeBtn.disabled = false;
+  }
+});
 
 function fallbackCopy(text) {
   const ta = document.createElement('textarea');

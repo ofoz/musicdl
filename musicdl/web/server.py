@@ -24,6 +24,8 @@ import subprocess
 from pathlib import Path
 from flask import Flask, request, Response, jsonify, send_from_directory, stream_with_context, redirect
 
+from .sync import create_sync_blueprint
+
 from musicdl import musicdl
 from musicdl.modules.sources import MusicClientBuilder, BuildMusicClient
 from musicdl.modules.utils import SongInfo, SongInfoUtils
@@ -1988,18 +1990,7 @@ def api_activate_playlist():
     })
 
 
-# Temporary in-memory sync cache for QR cross-device migration (TTL: 15 mins)
-SYNC_STORE = {}
-SYNC_STORE_LOCK = threading.Lock()
-
-def clean_expired_sync_sessions():
-    now = time.time()
-    with SYNC_STORE_LOCK:
-        expired = [k for k, v in SYNC_STORE.items() if now - v.get('created_at', 0) > 900]
-        for k in expired:
-            SYNC_STORE.pop(k, None)
-
-
+# 跨设备同步入口按当前访问域名选择服务地址。
 DEFAULT_SERVER_DOMAIN = os.environ.get('MUSICDL_DOMAIN', 'music.dbas.fun').strip()
 
 
@@ -2137,50 +2128,8 @@ def resolve_sync_endpoint(req):
     }
 
 
-@app.route('/api/sync/create', methods=['POST'])
-def api_sync_create():
-    """将歌单与配置临时注册到服务端内存生成简短同步码，用于二维码毫秒级跨设备迁移"""
-    data = request.get_json(silent=True) or {}
-    if not data:
-        return jsonify({'error': '无效的配置数据'}), 400
-
-    clean_expired_sync_sessions()
-    token = uuid.uuid4().hex[:12]
-    with SYNC_STORE_LOCK:
-        SYNC_STORE[token] = {
-            'data': data,
-            'created_at': time.time()
-        }
-
-    endpoint_info = resolve_sync_endpoint(request)
-    sync_url = f"{endpoint_info['base_url'].rstrip('/')}/#sync={token}"
-
-    return jsonify({
-        'success': True,
-        'token': token,
-        'expires_in': 900,
-        'sync_url': sync_url,
-        'base_url': endpoint_info['base_url'],
-        'env_type': endpoint_info['env_type'],
-        'badge_text': endpoint_info['badge_text'],
-        'sub_text': endpoint_info['sub_text']
-    })
-
-
-@app.route('/api/sync/get/<token>', methods=['GET'])
-def api_sync_get(token):
-    """跨端设备通过短 token 快速拉取完整配置与歌单"""
-    clean_expired_sync_sessions()
-    with SYNC_STORE_LOCK:
-        entry = SYNC_STORE.get(token)
-
-    if not entry:
-        return jsonify({'error': '该配置同步码已过期或不存在'}), 404
-
-    return jsonify({
-        'success': True,
-        'data': entry['data']
-    })
+# 同步接口独立注册，网页和 Android 共用六位码及旧链接协议。
+app.register_blueprint(create_sync_blueprint(resolve_sync_endpoint))
 
 
 @app.route('/api/download/local', methods=['POST'])

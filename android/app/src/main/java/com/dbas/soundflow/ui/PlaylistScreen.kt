@@ -3,6 +3,15 @@ package com.dbas.soundflow.ui
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +33,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -56,7 +65,7 @@ import com.dbas.soundflow.AppViewModel
 import com.dbas.soundflow.data.Playlist
 
 @Composable
-fun PlaylistScreen(vm: AppViewModel, onScanQr: () -> Unit) {
+fun PlaylistScreen(vm: AppViewModel) {
     val playlists by vm.playlists.collectAsState()
     val parseResult by vm.parseResult.collectAsState()
     val parseLoading by vm.parseLoading.collectAsState()
@@ -80,9 +89,8 @@ fun PlaylistScreen(vm: AppViewModel, onScanQr: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { SectionTitle("导入歌单") }
-        item {
-            ImportCard(vm, link, { link = it }, onScanQr)
-        }
+        item { SyncImportCard(vm) }
+        item { ImportCard(vm, link, { link = it }) }
 
         // 解析结果预览
         if (parseLoading) {
@@ -147,7 +155,7 @@ fun PlaylistScreen(vm: AppViewModel, onScanQr: () -> Unit) {
                 ) {
                     Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), Alignment.Center) {
                         Text(
-                            "还没有歌单，试试链接导入或扫码同步",
+                            "还没有歌单，输入同步码或导入歌单链接",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -181,11 +189,71 @@ private fun SectionTitle(text: String) {
 }
 
 @Composable
+private fun SyncImportCard(vm: AppViewModel) {
+    var code by rememberSaveable { mutableStateOf("") }
+    var useLink by rememberSaveable { mutableStateOf(false) }
+    var legacyLink by rememberSaveable { mutableStateOf("") }
+    val loading by vm.syncLoading.collectAsState()
+    val status by vm.syncStatus.collectAsState()
+    val input = if (useLink) legacyLink.trim() else code
+    val valid = if (useLink) input.isNotBlank() else code.matches(Regex("[0-9]{6}"))
+    val submit = { if (valid && !loading) vm.importSync(input) }
+
+    Card(shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.primaryContainer
+    )) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Sync, null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Text("跨设备同步", style = MaterialTheme.typography.titleLarge)
+            }
+            Text("在网页「我的歌单」中生成同步码，将歌单带到手机。", style = MaterialTheme.typography.bodyMedium)
+            OutlinedTextField(
+                value = if (useLink) legacyLink else code,
+                onValueChange = { value ->
+                    if (useLink) legacyLink = value else code = value.filter { it in '0'..'9' }.take(6)
+                },
+                enabled = !loading,
+                label = { Text(if (useLink) "同步链接" else "六位数字同步码") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                textStyle = if (useLink) MaterialTheme.typography.bodyMedium else TextStyle(
+                    fontFamily = FontFamily.Monospace, fontSize = 30.sp, letterSpacing = 8.sp, textAlign = TextAlign.Center
+                ),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (useLink) KeyboardType.Uri else KeyboardType.NumberPassword,
+                    imeAction = ImeAction.Done
+                ),
+                keyboardActions = KeyboardActions(onDone = { submit() })
+            )
+            Button(onClick = { submit() }, enabled = valid && !loading,
+                modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                if (loading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("正在同步…")
+                } else Text("同步到手机")
+            }
+            status?.let {
+                Text(it.message, style = MaterialTheme.typography.bodyMedium,
+                    color = if (it.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+            }
+            androidx.compose.material3.TextButton(onClick = { useLink = !useLink }, enabled = !loading) {
+                Text(if (useLink) "使用六位同步码" else "使用已有同步链接")
+            }
+            Text("同步码 15 分钟内有效 · 导入后自动保存在本机", style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
 private fun ImportCard(
     vm: AppViewModel,
     link: String,
-    onLinkChange: (String) -> Unit,
-    onScanQr: () -> Unit
+    onLinkChange: (String) -> Unit
 ) {
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(16.dp)) {
@@ -209,16 +277,7 @@ private fun ImportCard(
                     Text("解析")
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(
-                onClick = onScanQr,
-                modifier = Modifier.fillMaxWidth(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(Icons.Rounded.QrCodeScanner, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("扫码导入歌单（对准网页端生成的同步二维码）")
-            }
+
         }
     }
 }

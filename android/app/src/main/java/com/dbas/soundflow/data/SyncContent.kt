@@ -9,12 +9,12 @@ import java.net.URI
 import java.net.URLDecoder
 
 /** 与网页 handleScannedResult 对齐：云端同步链接、SF1 紧凑码、JSON 备份。 */
-internal sealed class SyncQrContent {
-    data class Remote(val baseUrl: String, val token: String) : SyncQrContent()
-    data class Backup(val payload: SyncPayload) : SyncQrContent()
+internal sealed class SyncContent {
+    data class Remote(val baseUrl: String, val token: String) : SyncContent()
+    data class Backup(val payload: SyncPayload) : SyncContent()
 
     companion object {
-        fun parse(raw: String): SyncQrContent {
+        fun parse(raw: String): SyncContent {
             val text = raw.trim()
             require(text.isNotEmpty()) { "请扫描歌单同步二维码或输入同步链接" }
             if (text.startsWith("SF1:")) {
@@ -56,8 +56,8 @@ internal sealed class SyncQrContent {
                 }
                 return Remote(base, token)
             }
-            if (text.matches(Regex("[a-fA-F0-9]{12}"))) return Remote(BASE_URL, text)
-            throw IllegalArgumentException("这不是 SoundFlow 歌单同步二维码")
+            if (text.matches(Regex("(?:[0-9]{6}|[a-fA-F0-9]{12})"))) return Remote(BASE_URL, text)
+            throw IllegalArgumentException("请输入六位数字同步码或完整同步链接")
         }
     }
 }

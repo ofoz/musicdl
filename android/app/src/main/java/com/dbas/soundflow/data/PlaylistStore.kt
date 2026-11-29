@@ -33,7 +33,13 @@ class PlaylistStore(context: Context, preferenceName: String = "soundflow_playli
         val current = load().toMutableList()
         for (playlist in playlists) {
             val index = current.indexOfFirst { it.name == playlist.name }
-            if (index >= 0) current[index] = playlist else current.add(0, playlist)
+            if (index >= 0) {
+                val tracks = (current[index].tracks + playlist.tracks).distinctBy {
+                    if (it.identifier.isNotBlank()) "${it.source}|${it.identifier}"
+                    else "${it.source}|${it.songName}|${it.singers}"
+                }
+                current[index] = playlist.copy(tracks = tracks)
+            } else current.add(0, playlist)
         }
         save(current)
         return current

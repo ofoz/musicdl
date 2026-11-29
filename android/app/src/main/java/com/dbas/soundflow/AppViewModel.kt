@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dbas.soundflow.data.Api
-import com.dbas.soundflow.data.SyncQrContent
+import com.dbas.soundflow.data.SyncContent
 import com.dbas.soundflow.data.Playlist
 import com.dbas.soundflow.data.PlaylistParseResult
 import com.dbas.soundflow.data.PlaylistStore
@@ -45,6 +45,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage
+
+    private val _syncLoading = MutableStateFlow(false)
+    val syncLoading: StateFlow<Boolean> = _syncLoading
+    private val _syncStatus = MutableStateFlow<SyncStatus?>(null)
+    val syncStatus: StateFlow<SyncStatus?> = _syncStatus
+    data class SyncStatus(val message: String, val success: Boolean)
 
     // ---- UI ----
     var showFullPlayer by mutableStateOf(false)
@@ -133,24 +139,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearParseResult() { _parseResult.value = null }
 
     /** 兼容网页的在线同步链接、离线 SF1 码及 JSON 歌单备份。 */
-    fun importFromQr(raw: String) {
+    fun importSync(raw: String) {
+        if (_syncLoading.value) return
+        _syncLoading.value = true
+        _syncStatus.value = null
         viewModelScope.launch {
             try {
-                val playlists = when (val content = SyncQrContent.parse(raw)) {
-                    is SyncQrContent.Backup -> content.payload.playlists
-                    is SyncQrContent.Remote -> {
+                val playlists = when (val content = SyncContent.parse(raw)) {
+                    is SyncContent.Backup -> content.payload.playlists
+                    is SyncContent.Remote -> {
                         val response = Api.syncGet(content.token, content.baseUrl)
                         check(response.success) { response.error ?: "同步码已过期，请重新生成" }
                         response.data?.playlists.orEmpty()
                     }
                 }
-                require(playlists.isNotEmpty()) { "二维码中没有可导入的歌单" }
+                require(playlists.isNotEmpty()) { "同步数据中没有可导入的歌单" }
                 _playlists.value = withContext(Dispatchers.IO) { store.upsertAll(playlists) }
-                _syncMessage.value = "已导入 ${playlists.size} 个歌单（共 ${playlists.sumOf { it.tracks.size }} 首）"
+                val message = "已导入 ${playlists.size} 个歌单（共 ${playlists.sumOf { it.tracks.size }} 首）"
+                _syncStatus.value = SyncStatus(message, true)
+                _syncMessage.value = message
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _syncMessage.value = e.message ?: "导入失败，请重试"
+                val message = e.message ?: "导入失败，请重试"
+                _syncStatus.value = SyncStatus(message, false)
+                _syncMessage.value = message
+            } finally {
+                _syncLoading.value = false
             }
         }
     }
