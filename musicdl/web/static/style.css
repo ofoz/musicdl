@@ -93,6 +93,28 @@ html.dark .chart-card__subtitle { color: var(--dk-text-3); }
 html.dark .chart-card__meta { color: #9eb4a8; }
 html.dark .chart-card[aria-pressed="true"] .chart-card__meta { color: #86d6b2; }
 
+/* 首页操作按钮沿用榜单卡片的浅底、细边框和柔和文字。 */
+.soft-action {
+  border: 1px solid #dbe9e2;
+  background: linear-gradient(125deg, #fbfdfc, #edf7f1);
+  color: #356452;
+  box-shadow: none;
+  transition: background .18s ease, color .18s ease;
+}
+.soft-action:hover:not(:disabled) { background: #e9f4ed; color: #24483b; }
+.soft-action:active:not(:disabled) { background: #e1efe7; }
+.soft-action:focus-visible { outline: 2px solid #6eac91; outline-offset: 3px; }
+.soft-action:disabled { opacity: .5; cursor: not-allowed; }
+.soft-action__badge { background: #deeee4; color: #356452; }
+html.dark .soft-action {
+  border-color: #37483f;
+  background: linear-gradient(125deg, var(--dk-surface), #24362f);
+  color: #bfd7ca;
+}
+html.dark .soft-action:hover:not(:disabled) { background: #2c3f35; color: #e0eee6; }
+html.dark .soft-action:active:not(:disabled) { background: #32483b; }
+html.dark .soft-action__badge { background: #344b3d; color: #c7dfd0; }
+
 /* 4. 歌曲行轻柔悬浮 */
 .track-row {
   transition: background-color 0.15s ease;

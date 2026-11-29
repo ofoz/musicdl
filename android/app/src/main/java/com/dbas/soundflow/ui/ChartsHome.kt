@@ -59,7 +59,13 @@ fun ChartsHome(vm: AppViewModel) {
                 TextButton(onClick = {
                     state.chart?.let { vm.selectChart(it, refresh = true) } ?: vm.loadCharts()
                 }, enabled = !state.loading) { Text("刷新") }
-                Button(onClick = { vm.playFromChart(0) }, enabled = !detail?.tracks.isNullOrEmpty()) {
+                OutlinedButton(onClick = { vm.playFromChart(0) }, enabled = !detail?.tracks.isNullOrEmpty(),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF278665), .09f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer
+                    )) {
                     Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
                     Text("播放全部")
                 }
