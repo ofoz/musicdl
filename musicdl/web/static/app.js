@@ -367,7 +367,11 @@ const chartTracks = document.getElementById('chartTracks');
 const playChartBtn = document.getElementById('playChartBtn');
 const refreshChartBtn = document.getElementById('refreshChartBtn');
 const searchResultsCard = document.getElementById('searchResultsCard');
+const chartPlatforms = document.getElementById('chartPlatforms');
 let chartsCatalog = [];
+let selectedChartPlatform = 'qq';
+try { selectedChartPlatform = localStorage.getItem('soundflow_chart_platform') || 'qq'; } catch (_) {}
+const chartPlatformId = chart => chart.platform || 'qq';
 let selectedChart = null;
 let selectedChartData = null;
 let chartRequest = 0;
@@ -392,7 +396,7 @@ async function loadCharts() {
     const data = await safeFetchJson('/api/charts');
     if (!Array.isArray(data.charts) || !data.charts.length) throw new Error('暂时没有可用榜单');
     chartsCatalog = data.charts;
-    selectChart(chartsCatalog[0]);
+    selectChartPlatform(selectedChartPlatform);
   } catch (error) {
     chartStatus.classList.remove('hidden');
     chartStatus.textContent = '榜单暂时无法加载，请点击刷新重试';
@@ -400,18 +404,43 @@ async function loadCharts() {
   }
 }
 
+function selectChartPlatform(platform) {
+  const charts = chartsCatalog.filter(chart => chartPlatformId(chart) === platform);
+  const first = charts[0] || chartsCatalog[0];
+  if (!first) return;
+  selectedChartPlatform = chartPlatformId(first);
+  try { localStorage.setItem('soundflow_chart_platform', selectedChartPlatform); } catch (_) {}
+  renderChartPlatforms();
+  selectChart(first);
+}
+
+function renderChartPlatforms() {
+  chartPlatforms.replaceChildren();
+  const platforms = new Map(chartsCatalog.map(chart => [chartPlatformId(chart), chart.source_label || 'QQ音乐']));
+  platforms.forEach((label, id) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'soft-action chart-platform px-4 py-2 rounded-xl text-xs sm:text-sm';
+    button.textContent = label;
+    button.setAttribute('aria-label', '榜单平台：' + label);
+    button.setAttribute('aria-pressed', String(id === selectedChartPlatform));
+    button.onclick = () => { if (id !== selectedChartPlatform) selectChartPlatform(id); };
+    chartPlatforms.appendChild(button);
+  });
+}
+
 function renderChartCards() {
   chartsGrid.replaceChildren();
-  chartsCatalog.forEach(chart => {
+  chartsCatalog.filter(chart => chartPlatformId(chart) === selectedChartPlatform).forEach(chart => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'chart-card rounded-2xl p-4 sm:p-5 text-left';
-    button.dataset.tone = ({ 'qq-hot': 'mint', 'qq-rising': 'teal', 'qq-new': 'sage', 'qq-popular': 'forest' })[chart.id] || 'mint';
+    button.dataset.tone = chart.tone || ({ 'qq-hot': 'mint', 'qq-rising': 'teal', 'qq-new': 'sage', 'qq-popular': 'forest' })[chart.id] || 'mint';
     button.setAttribute('aria-pressed', String(chart.id === selectedChart?.id));
     button.setAttribute('aria-label', '查看' + chart.title);
     button.innerHTML = `<span class="chart-card__title block text-xl sm:text-2xl font-bold">${escapeHtml(chart.title)}</span>
       <span class="chart-card__subtitle block mt-1 text-[11px] sm:text-xs">${escapeHtml(chart.subtitle)}</span>
-      <span class="chart-card__meta block mt-4 text-[10px] sm:text-xs">QQ音乐 · ${chart.id === selectedChart?.id ? '正在查看' : '点击查看'}</span>`;
+      <span class="chart-card__meta block mt-4 text-[10px] sm:text-xs">${escapeHtml(chart.source_label || 'QQ音乐')} · ${chart.id === selectedChart?.id ? '正在查看' : '点击查看'}</span>`;
     button.onclick = () => selectChart(chart);
     chartsGrid.appendChild(button);
   });
@@ -424,12 +453,12 @@ async function selectChart(chart, refresh = false) {
   selectedChart = chart;
   selectedChartData = null;
   chartTitle.textContent = chart.title;
-  chartMeta.textContent = 'QQ音乐 · 点击歌曲即可播放';
+  chartMeta.textContent = (chart.source_label || 'QQ音乐') + ' · 点击歌曲即可播放';
   chartTracks.replaceChildren();
   playChartBtn.disabled = true;
   refreshChartBtn.disabled = true;
   chartStatus.classList.remove('hidden');
-  chartStatus.textContent = '正在获取 QQ 音乐榜单…';
+  chartStatus.textContent = `正在获取${chart.source_label || 'QQ音乐'}榜单…`;
   renderChartCards();
   try {
     const cached = chartCache.get(chart.id);
@@ -453,7 +482,7 @@ async function selectChart(chart, refresh = false) {
 
 function renderChartDetail(detail) {
   chartStatus.classList.add('hidden');
-  chartMeta.textContent = `QQ音乐 · ${detail.tracks.length} 首 · ${detail.stale ? '最近一次缓存' : (detail.update_time || '以平台更新为准')}`;
+  chartMeta.textContent = `${detail.source_label || selectedChart?.source_label || 'QQ音乐'} · ${detail.tracks.length} 首 · ${detail.stale ? '最近一次缓存' : (detail.update_time || '以平台更新为准')}`;
   playChartBtn.disabled = false;
   refreshChartBtn.disabled = false;
   chartTracks.replaceChildren();

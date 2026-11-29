@@ -60,6 +60,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     data class SyncStatus(val message: String, val success: Boolean)
 
     // 榜单与个人歌单分别保存；浏览榜单不会向本地歌单写入任何内容。
+    private val chartPreferences = app.getSharedPreferences("soundflow_charts", 0)
+    private val _chartPlatform = MutableStateFlow(chartPreferences.getString("platform", "qq") ?: "qq")
+    val chartPlatform: StateFlow<String> = _chartPlatform
     private val _charts = MutableStateFlow<List<MusicChart>>(emptyList())
     val charts: StateFlow<List<MusicChart>> = _charts
     data class ChartState(
@@ -145,13 +148,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 check(list.isNotEmpty()) { "暂时没有可用榜单，请稍后重试" }
                 if (request != chartRequest) return@launch
                 _charts.value = list
-                selectChart(list.first())
+                selectChartPlatform(_chartPlatform.value)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (request == chartRequest) _chartState.value = ChartState(loading = false, error = e.message)
             }
         }
+    }
+
+    fun selectChartPlatform(platform: String) {
+        val chart = _charts.value.firstOrNull { it.platform == platform }
+            ?: _charts.value.firstOrNull { it.platform == "qq" }
+            ?: _charts.value.firstOrNull() ?: return
+        _chartPlatform.value = chart.platform
+        chartPreferences.edit().putString("platform", chart.platform).apply()
+        selectChart(chart)
     }
 
     fun selectChart(chart: MusicChart, refresh: Boolean = false) {

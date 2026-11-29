@@ -1488,3 +1488,7 @@ html:not(.fs3d) #fsSceneMeteors s {
     display: none;
   }
 }
+
+/* 平台选择沿用浅底细边框；选中状态只调整底色和文字。 */
+.chart-platform[aria-pressed="true"] { background: #deeee4; color: #24483b; font-weight: 600; }
+html.dark .chart-platform[aria-pressed="true"] { background: #344b3d; color: #e0eee6; }

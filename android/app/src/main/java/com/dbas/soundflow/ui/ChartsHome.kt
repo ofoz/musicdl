@@ -1,5 +1,7 @@
 package com.dbas.soundflow.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
@@ -20,6 +22,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.dbas.soundflow.AppViewModel
@@ -28,6 +31,7 @@ import com.dbas.soundflow.data.MusicChart
 @Composable
 fun ChartsHome(vm: AppViewModel) {
     val charts by vm.charts.collectAsState()
+    val platform by vm.chartPlatform.collectAsState()
     val state by vm.chartState.collectAsState()
     val detail = state.detail
     LazyColumn(
@@ -38,10 +42,29 @@ fun ChartsHome(vm: AppViewModel) {
         item {
             Text("今天，听点什么", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(6.dp))
-            Text("从 QQ 音乐榜单发现下一首喜欢的歌", style = MaterialTheme.typography.bodyMedium,
+            Text("选择音乐平台，发现下一首喜欢的歌", style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        items(charts.chunked(2)) { pair ->
+        item {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                charts.distinctBy { it.platform }.forEach { chart ->
+                    val active = chart.platform == platform
+                    OutlinedButton(
+                        onClick = { if (!active) vm.selectChartPlatform(chart.platform) },
+                        modifier = Modifier.semantics { selected = active },
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF278665), if (active) .14f else .04f),
+                            contentColor = MaterialTheme.colorScheme.onSurface
+                        )
+                    ) { Text(chart.sourceLabel, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
+                }
+            }
+        }
+        items(charts.filter { it.platform == platform }.chunked(2)) { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { chart ->
                     ChartTile(chart, state.chart?.id == chart.id, Modifier.weight(1f)) { vm.selectChart(chart) }
@@ -53,7 +76,7 @@ fun ChartsHome(vm: AppViewModel) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(state.chart?.title ?: "音乐榜单", style = MaterialTheme.typography.titleLarge)
-                    Text("QQ音乐" + (detail?.tracks?.size?.let { " · $it 首" } ?: ""),
+                    Text((state.chart?.sourceLabel ?: "音乐榜单") + (detail?.tracks?.size?.let { " · $it 首" } ?: ""),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 TextButton(onClick = {
@@ -77,7 +100,7 @@ fun ChartsHome(vm: AppViewModel) {
                     horizontalArrangement = Arrangement.Center) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text("正在获取 QQ 音乐榜单…", style = MaterialTheme.typography.bodyMedium)
+                    Text("正在获取${state.chart?.sourceLabel ?: "音乐"}榜单…", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -97,7 +120,7 @@ fun ChartsHome(vm: AppViewModel) {
             item {
                 Text(
                     if (detail.stale) "当前显示最近一次榜单，可稍后刷新"
-                    else "更新 ${detail.updateTime.ifBlank { "以 QQ 音乐榜单为准" }} · 点击歌曲即可播放",
+                    else "更新 ${detail.updateTime.ifBlank { "以${state.chart?.sourceLabel ?: "平台"}榜单为准" }} · 点击歌曲即可播放",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -115,10 +138,10 @@ fun ChartsHome(vm: AppViewModel) {
 @Composable
 private fun ChartTile(chart: MusicChart, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val accent = when (chart.id) {
-        "qq-rising" -> Color(0xFF31867F)
-        "qq-new" -> Color(0xFF62816A)
-        "qq-popular" -> Color(0xFF437665)
+    val accent = when (chart.tone) {
+        "teal" -> Color(0xFF31867F)
+        "sage" -> Color(0xFF62816A)
+        "forest" -> Color(0xFF437665)
         else -> Color(0xFF278665)
     }
     Card(
@@ -142,7 +165,7 @@ private fun ChartTile(chart: MusicChart, selected: Boolean, modifier: Modifier, 
             Text(chart.subtitle, style = MaterialTheme.typography.labelMedium, maxLines = 1,
                 color = colors.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
-            Text(if (selected) "QQ音乐 · 正在查看" else "QQ音乐 · 点击查看", style = MaterialTheme.typography.labelSmall,
+            Text("${chart.sourceLabel} · ${if (selected) "正在查看" else "点击查看"}", style = MaterialTheme.typography.labelSmall,
                 color = if (selected) colors.primary else colors.onSurfaceVariant)
         }
     }

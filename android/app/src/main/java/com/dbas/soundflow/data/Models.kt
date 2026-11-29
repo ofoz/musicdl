@@ -63,6 +63,8 @@ data class PlayUrlRequest(val url: String)
 @Serializable
 data class MusicChart(
     val id: String = "",
+    val platform: String = "qq",
+    val tone: String = "mint",
     val title: String = "",
     val subtitle: String = "",
     val color: String = "#177e70",
