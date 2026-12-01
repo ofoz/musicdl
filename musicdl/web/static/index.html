@@ -27,7 +27,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=20261129_soft_buttons">
+  <link rel="stylesheet" href="/static/style.css?v=20261201_accounts4">
 </head>
 <body class="bg-gradient-to-br from-[#f8fafc] via-[#f0fdf4]/50 to-[#f0fdfa]/70 text-slate-800 min-h-screen flex flex-col font-sans selection:bg-emerald-500 selection:text-white pb-28">
 
@@ -561,7 +561,7 @@
         <div class="hidden sm:flex p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs items-start gap-2.5">
           <div class="w-4 h-4 rounded-full bg-amber-200/60 text-amber-800 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-bold">!</div>
           <p class="leading-relaxed text-[11px] text-slate-600">
-            全部歌单曲目均保存在当前设备浏览器的本地缓存（Local Storage）中，严守隐私绝不上传。为防浏览器缓存清理，可随时使用右上角<strong>【一键导出备份】</strong>妥善留存。
+            本地歌单保存在当前浏览器中；连接平台账号后，登录凭据和同步快照会在服务端加密保存。同步码只传歌单内容。请定期使用右上角<strong>【文件导出】</strong>备份歌单。
           </p>
         </div>
 
@@ -579,6 +579,16 @@
             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
           </svg>
         </div>
+
+        <details id="accountSyncPanel" class="group rounded-xl bg-emerald-50 border border-emerald-200">
+          <summary class="cursor-pointer p-3 sm:p-4 text-sm font-semibold text-emerald-900">连接音乐账号 · 同步我的歌单</summary>
+          <div class="px-3 pb-3 sm:px-4 sm:pb-4 space-y-3">
+            <p class="text-xs text-slate-500">选择平台，扫码同步自建、收藏和喜欢的歌单。Android 可通过同步码接收歌单。</p>
+            <p id="accountSyncNotice" class="text-xs text-slate-600" role="status" aria-live="polite"></p>
+            <div id="accountSyncBody" class="space-y-3"></div>
+            <div id="accountSyncProgress" class="space-y-2" role="status" aria-live="polite"></div>
+          </div>
+        </details>
 
         <details id="syncImportDetails" class="group rounded-xl bg-emerald-50 border border-emerald-200">
           <summary class="flex cursor-pointer list-none items-center justify-between gap-2 p-3 sm:p-4 text-xs font-semibold text-emerald-900 [&::-webkit-details-marker]:hidden">
@@ -986,6 +996,7 @@
   <audio id="audioElement" preload="none"></audio>
   <script src="/static/libs/qrcode.min.js"></script>
   <script src="/static/libs/jsQR.min.js"></script>
-  <script src="/static/app.js?v=20261129_soft_buttons"></script>
+  <script src="/static/app.js?v=20261201_accounts"></script>
+  <script src="/static/accounts.js?v=20261201_accounts2"></script>
 </body>
 </html>

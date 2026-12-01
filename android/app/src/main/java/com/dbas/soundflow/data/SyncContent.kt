@@ -34,8 +34,12 @@ internal sealed class SyncContent {
                             source = value(2, "QQMusicClient"), identifier = value(3),
                             duration = value(4, "00:00"), album = value(5))
                     }
-                    Playlist((pl["n"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
-                        ?: "同步歌单 ${index + 1}", tracks)
+                    fun field(key: String) = (pl[key] as? JsonPrimitive)?.contentOrNull.orEmpty()
+                    val sourceKey = field("k")
+                    Playlist(name = field("n").ifBlank { "同步歌单 ${index + 1}" }, tracks = tracks,
+                        id = if (sourceKey.isNotBlank()) "account_$sourceKey" else "",
+                        sourceKey = sourceKey, platform = field("s"), accountId = field("a"),
+                        platformPlaylistId = field("i"), relation = field("r"), syncedAt = field("u").toLongOrNull() ?: 0)
                 }
                 return Backup(SyncPayload(playlists))
             }

@@ -4,7 +4,7 @@
 
 # musicdl · SoundFlow
 
-**多源并发搜索 · 在线即点即播 · 同步滚动歌词 · 歌单与收藏管理的本地音乐工作台**
+**多源并发搜索 · 在线即点即播 · 同步滚动歌词 · 平台账号歌单同步的本地音乐工作台**
 
 一个开箱即用的本地 Web 音乐工作台：后端是 Flask，前端是零构建的原生 JS（Tailwind CDN），
 `pip install` 后一条命令即可在浏览器里搜歌、试听、下载、整理歌单。
@@ -18,6 +18,7 @@
 <a href="#-快速开始">快速开始</a> ·
 <a href="#-功能特性">功能特性</a> ·
 <a href="#-支持的音源">支持的音源</a> ·
+<a href="#-平台账号歌单同步">账号歌单同步</a> ·
 <a href="#-http-api">HTTP API</a> ·
 <a href="#-生产部署">生产部署</a>
 
@@ -41,8 +42,9 @@
 | 命令行 | `musicdl -m NeteaseMusicClient,QQMusicClient` | 终端交互式搜索与批量下载 |
 | Python API | `from musicdl import musicdl` | 二次开发、数据采集、自动化脚本 |
 
-WebUI 的前端只有三个静态文件（`index.html` / `style.css` / `app.js`），
-没有 Node、没有打包步骤，改完刷新即生效。
+WebUI 前端使用原生 HTML / CSS / JS，无需打包，修改静态文件后刷新即可。
+平台账号登录与歌单读取由独立的 Node 24 协议进程处理，通过私有管道与 Flask 通信；
+搜索、播放等既有功能仍使用 Python 音源内核。
 
 ## ✨ 功能特性
 
@@ -53,8 +55,9 @@ WebUI 的前端只有三个静态文件（`index.html` / `style.css` / `app.js`�
 | **直链自愈** | 平台直链会过期，播放前按需重新解析（`/api/track/resolve`），并**坚持原平台身份**，不会把 QQ 歌单的曲目悄悄换成别的平台 |
 | **同步滚动歌词** | LRC 逐行解析，当前行高亮 + 平滑居中滚动，上下渐隐遮罩，视口精准聚焦 5~6 行 |
 | **歌单解析与托管** | 粘贴网易云 / QQ 歌单链接批量解析，库内原地重命名、立即播放、折叠查看，数据持久化在浏览器本地 |
+| **平台账号歌单同步** | Web 扫码连接网易云、QQ 音乐、酷狗和汽水账号，读取自建、收藏、喜欢歌单；按原歌单 ID 更新名称、顺序与曲目，完整读取成功后才替换旧副本 |
 | **收藏与「我的私藏」** | 列表行内一键收藏；右键（触屏长按 550ms）可收藏到指定歌单或新建歌单；默认落入「我的私藏」 |
-| **跨设备二维码同步** | 前端用 `qrcode` 生成、`jsQR` 扫码，全离线无外部依赖；自动判断局域网 IP 或域名，手机扫码即合并双端歌单与偏好 |
+| **跨设备歌单传递** | 六位数字同步码有效期 15 分钟，也支持 JSON 备份与离线二维码；Web / Android 按来源替换平台歌单，本地歌单继续合并；不传递平台登录凭据 |
 | **下载与元数据补全** | 优先抓最高音质（无损 FLAC / 320k MP3），可转码目标格式；自动内嵌封面与 ID3v2 歌词；文件名按 RFC 5987/6266 编码，中文不乱码。**本仓库默认关闭**，需 `MUSICDL_ALLOW_DOWNLOAD=1` 启用 |
 | **沉浸式播放器** | 桌面端单行同轴播放栏 + 全屏播放器（歌词 / 封面 / 音量竖排弹层），移动端纵向堆叠，播放键始终居中 |
 | **明暗双主题** | `html.dark` 全量覆盖 + 首屏内联脚本防闪白，偏好写入 `localStorage` |
@@ -98,9 +101,13 @@ docker compose ps                # 健康检查通过后即为 running (healthy)
 
 - 端口**只绑定宿主机 `127.0.0.1:5050`**，不直接暴露公网（需要外网访问请改端口映射或走反代）；
 - 下载与缓存持久化到宿主机 `./downloads`；
+- 平台账号的加密凭据、设备会话与同步快照持久化到 `./.account-state`，应整体备份，详见[账号同步部署说明](docs/account-sync.md)；镜像构建时会安装固定版本的 Node 协议依赖；
 - **前端静态资源挂载自宿主机 `./musicdl/web/static`**（只读），改动页面后 `git pull` 刷新即生效，无需重建镜像；后端 Python 改动仍需 rebuilt（见[更新版本](#4-更新版本)）；
 - 镜像基于 `python:3.11-slim`，音频转码走 PyAV（自带 FFmpeg 库）；若要使用 Apple Music / TIDAL 等依赖外部命令的音源，需自行在镜像内补装 `ffmpeg` 等工具（见[上游安装文档](https://musicdl.readthedocs.io/)）；
 - 时区 `Asia/Shanghai`，并自带 `HEALTHCHECK`（30 秒巡检一次首页）。
+
+仓库的 compose 配置将 `SOUNDFLOW_PUBLIC_ORIGIN` 设为 `https://music.dbas.fun`。
+在本机通过 Docker 测试账号登录时，将其改为 `http://127.0.0.1:5050`；部署到其他域名时填写实际的 HTTPS 来源，包含协议和端口、不含路径，否则账号操作会被同源校验拒绝。
 
 ### 方式二：本地 Python 运行
 
@@ -111,6 +118,15 @@ pip install -e .
 
 musicdl-web                        # 等价于 python -m musicdl.web
 ```
+
+需要使用平台账号同步时，先安装固定版本的协议依赖（Python 依赖中的 `nodejs-wheel` 提供 Node 24，也可自行安装 Node 24）：
+
+```bash
+node --version                    # 应为 v24.x
+npm ci --prefix musicdl/web/account_gateway --omit=dev --ignore-scripts --no-audit --no-fund
+```
+
+通过 `SOUNDFLOW_NODE` 可指定 Node 24 的绝对路径。协议依赖首次安装后再进行扫码连接；前端无需执行构建命令。
 
 不想装包也可以直接跑：
 
@@ -142,9 +158,47 @@ python -m musicdl.web --host 127.0.0.1 --port 5050 --work-dir ./my_music --no-br
 5. **下载（默认关闭）**：本仓库把 `MUSICDL_ALLOW_DOWNLOAD` 默认设为 `0`，页面不出现任何下载入口，顶部「格式」按钮也隐藏。开启后行内 ⤓ 可打开下载弹窗，选「原始音质 / MP3 / FLAC / WAV / M4A」，音频经代理直下（已内嵌封面与歌词），PC 端额外另存 `.lrc`。
 6. **歌单**：顶部「我的歌单」→ 粘贴歌单链接导入；空态页的胶囊按钮可直接跳到该入口。
 7. **收藏**：行内 ♡ 单击收藏（默认「我的私藏」），右键 / 长按选择其他歌单或新建。
-8. **跨设备同步**：点顶部「二维码导出」生成同步码（自动识别局域网 IP 或域名），手机扫码后自动合并歌单与偏好。
+8. **跨设备同步**：「我的歌单」→「同步码」生成六位数字码，另一台 Web / Android 设备在同一服务中输入即可导入；也可使用 JSON 文件或离线二维码传递。
 9. **回到主页**：点左上角 Logo 一键关闭全屏、歌词与各类弹窗并复位，不打断正在播放的歌曲。
 10. **主题**：Logo 旁的月亮 / 太阳按钮切换明暗，偏好本地持久化。
+
+## 🔗 平台账号歌单同步
+
+打开「我的歌单 → 连接音乐账号」，通过横向选项卡选择平台，在官方 App 中扫码确认。
+连接成功后自动读取目录，勾选歌单并点击「同步所选歌单」。页面显示自建、收藏和喜欢三类歌单，以及同步进度和失败原因。
+
+| 平台 | 扫码方式 | 当前范围 |
+| :-- | :-- | :-- |
+| 网易云音乐 | 网易云音乐 App | 自建、收藏、我喜欢；读取范围受账号权限影响 |
+| QQ 音乐 | QQ 音乐 / QQ / 微信 | 自建、收藏、我喜欢；收藏歌单保留平台原名 |
+| 酷狗音乐 | 酷狗音乐标准版 App | 自建、收藏、我喜欢；不导入收藏专辑 |
+| 汽水音乐 | 抖音 App | 连接该抖音账号对应的汽水曲库，读取自建、收藏、我喜欢 |
+
+账号同步是从音乐平台到本站的单向读取，平台歌单在本站显示为只读镜像。本地收藏与手动创建的歌单独立保存，不向平台回写。
+
+### 几天后再次同步会怎样
+
+| 音乐平台上的变化 | 本站的处理 |
+| :-- | :-- |
+| 已同步歌单增删歌曲、改名或调整顺序 | 点击「刷新已同步」，完整读取成功后更新为平台最新版本；按平台、账号和原歌单 ID 识别同一张歌单 |
+| 新建歌单或收藏新的歌单 | 点击「读取目录」，勾选新歌单后同步；「刷新已同步」只更新以前已收录的歌单 |
+| 删除整张歌单或取消收藏 | 保留上次成功同步的副本，并提示该歌单已不在平台目录中；不会自动删除本地副本 |
+| 平台响应不完整、数量不一致、分页重复或网络中断 | 该歌单保留旧版本；同次任务中其他完整读取成功的歌单可以正常更新 |
+| 退出平台账号 | 清除该设备保存的登录凭据，保留已同步歌单 |
+
+例如平台歌单从 A、B、C 变为 B、C、D，再次同步成功后本站也会变为 B、C、D。同名本地歌单和其他来源的歌单可同时保留。
+当前需要手动同步，没有定时刷新，也没有整张歌单自动新增、自动删除的完整目录镜像。
+
+### 存储与验收范围
+
+平台凭据与服务端快照按设备隔离并加密保存，默认目录为 `~/.local/share/soundflow/accounts`，可通过 `SOUNDFLOW_ACCOUNT_STATE` 更改；
+密钥与密文应一起备份。浏览器保存歌单内容，同步码和 JSON 备份不包含平台凭据。线上账号操作应使用 HTTPS。
+
+截至 2026-12-01，QQ 与汽水已完成真实账号扫码和目录读取；网易云与酷狗尚待真实账号验收，四个平台的完整曲目、私密歌单和顺序仍需进一步核对。
+汽水已修正歌曲数量对象的解析；但实际观察到一张标记 130 首的歌单只返回 110 首，此时会明确提示数量差异并保留旧副本。
+Android 当前通过同步码、JSON 或离线二维码接收平台歌单，尚未接入原生平台账号登录；波点账号同步尚未接入。
+
+详细配置、接口边界和已验证项目见[账号同步说明](docs/account-sync.md)、[验收记录](docs/account-sync-validation.md)与[协议依赖及许可证](musicdl/web/account_gateway/NOTICE.md)。
 
 ## 🏗️ 项目结构
 
@@ -160,11 +214,14 @@ musicdl/
 │   │   └── utils/            # 请求、加解密、元数据等工具
 │   └── web/
 │       ├── server.py         # Flask：SSE 搜索 / Range 代理 / 歌单 / 收藏 / 同步 / 下载
+│       ├── accounts.py       # 设备会话、加密状态、账号目录与后台同步任务
+│       ├── account_gateway/  # 固定版本 Node 24 协议依赖、平台适配器与私有管道
 │       ├── __init__.py       # musicdl-web 入口与参数解析
 │       └── static/
 │           ├── index.html    # 单页骨架（Tailwind CDN）
 │           ├── style.css     # 主题、播放器、进度条、音量等定制样式
-│           ├── app.js        # 全部交互逻辑与状态管理
+│           ├── app.js        # 搜索、播放、本地歌单与备份交互
+│           ├── accounts.js   # 平台选项卡、扫码、目录选择与同步进度
 │           └── libs/         # qrcode.min.js · jsQR.min.js（离线）
 ├── tests/                    # 端到端与回归脚本（见下）
 ├── docs/                     # 上游文档、截图与徽标
@@ -190,7 +247,15 @@ WebUI 与后端之间只通过下面这组接口交互，也可以直接拿来�
 | `POST` | `/api/playlist/activate` | 用纯元数据秒级加载歌单 `{tracks: [...]}` |
 | `POST` | `/api/sync/create` | 生成跨端同步码，返回扫码地址 |
 | `GET` | `/api/sync/get/<token>` | 取回同步数据 |
+| `POST` | `/api/accounts/session` | 创建或恢复当前设备的账号会话，获取 CSRF 标识 |
+| `GET` | `/api/accounts/state` | 获取当前设备的平台连接、目录与最近同步任务 |
+| `POST` | `/api/accounts/<platform>/<operation>` | 平台操作：`start` / `poll` / `cancel` / `logout` / `playlists` / `sync` |
+| `GET` | `/api/accounts/job` | 获取同步进度 |
+| `POST` | `/api/accounts/job/cancel` | 取消当前设备的同步任务 |
+| `GET` | `/api/accounts/job/result` | 获取本次任务中完整同步成功的歌单快照 |
 | `POST` | `/api/download/local` | 服务端落盘下载 `{token}`（下载关闭时返回 403） |
+
+账号接口的 `<platform>` 为 `netease`、`qq`、`kugou` 或 `qishui`，需要设备 Cookie；修改操作还需要同源校验和 CSRF 请求头，详见[账号同步说明](docs/account-sync.md)。
 
 搜索接口示例：
 
@@ -244,12 +309,13 @@ proxy_send_timeout 600s;
 分两种情况：
 
 ```bash
-cd /opt/musicdl && git pull origin main
+cd /opt/musicdl
+git pull --ff-only                 # 更新当前部署分支；账号同步当前位于 feature/android-apk
 
 # A. 只改了前端（index.html / style.css / app.js）—— compose 已挂载静态目录，直接生效
 #    刷新浏览器即可，必要时 Ctrl+F5
 
-# B. 改了后端 Python（server.py 等）或依赖 —— 必须重建镜像
+# B. 改了后端 Python、账号协议适配器或依赖 —— 必须重建镜像
 docker compose up -d --build musicdl
 ```
 
@@ -260,6 +326,9 @@ docker compose exec musicdl grep -o 'v=[0-9_]*' /app/musicdl/web/static/index.ht
 ```
 
 > 静态目录的只读挂载写在仓库的 `docker-compose.yml` 里。**老部署**（在 1Panel 里粘贴过编排内容的）需要重新粘贴一次编排，只 `git pull` 不会改到已生效的 compose 配置。挂载的宿主机目录若不存在，Docker 会自动建成空目录，页面会 404，确认 `./musicdl/web/static` 在仓库里存在后再启动。
+
+账号同步首次部署还需增加 `.account-state` 挂载、配置实际的 `SOUNDFLOW_PUBLIC_ORIGIN` 并重建镜像。
+当前账号任务与协议实例由单个 Flask 进程管理，支持多线程；不要直接配置多个 worker，详见[运行边界](docs/account-sync.md#运行边界)。
 
 ## 🧪 测试
 
@@ -276,6 +345,18 @@ python tests/verify_sources.py             # 逐个音源连通性体检
 
 覆盖范围：流式搜索、音频代理 Range、下载格式与歌词内嵌、歌单解析与原始标题、播放器布局、歌单备份与恢复。
 
+账号同步的以下回归用例使用临时状态目录和模拟平台响应，无需真实账号或已启动的 Web 服务（先安装上文的 Node 协议依赖）：
+
+```bash
+python -m pytest tests/test_accounts.py tests/test_sync_codes.py tests/test_charts.py -q
+node --test musicdl/web/account_gateway/test/*.test.cjs tests/test_playlist_backup.cjs
+node --check musicdl/web/static/app.js
+node --check musicdl/web/static/accounts.js
+```
+
+2026-12-01：上述 Python 30 项、Node 26 项通过，覆盖凭据隔离、完整分页、短页、异常数量、失败保留快照和平台歌单替换。
+本机缺完整 Android SDK，Android 构建及新增 Kotlin 用例尚未通过本地验收；本机也未构建 Docker 镜像。GitHub Actions 已配置协议回归、Android 单元测试与 APK 构建，结果以实际运行记录为准。
+
 ## ❓ 常见问题
 
 | 现象 | 排查方向 |
@@ -289,12 +370,15 @@ python tests/verify_sources.py             # 逐个音源连通性体检
 | 找不到下载的文件 | WebUI 的下载由浏览器保存到其默认下载目录；`--work-dir` 只作用于服务端缓存与 `/api/download/local` 落盘 |
 | 封面偶尔空白 | 平台封面缺失，接口会返回内置 SVG 兜底，不影响播放 |
 | `git pull` 后刷新页面没变化 | 容器里是构建时的代码快照，前端需 compose 挂载静态目录（已内置），后端改动要 `docker compose up -d --build musicdl`；详见[更新版本](#4-更新版本) |
+| 账号服务提示尚未安装或 Node 版本不符 | 安装 Node 24，并在 `musicdl/web/account_gateway` 执行 `npm ci --omit=dev --ignore-scripts --no-audit --no-fund`；必要时设置 `SOUNDFLOW_NODE` |
+| 账号操作提示来源不匹配 | 将 `SOUNDFLOW_PUBLIC_ORIGIN` 配置为浏览器实际访问的来源，检查协议、域名、端口和反代 Host |
+| 平台返回不完整或歌曲数量不一致 | 旧副本会保留；检查官方 App 中的歌单后重试。汽水目前存在接口返回数量少于标记数量的已知情况 |
 
 ## ⚠️ 免责声明
 
 本仓库仅用于**学习、研究与个人测试**，禁止任何商业用途。
 
-- 本项目只与公开可访问的 Web 端点交互，**不托管、不存储、不分发**任何受版权保护的内容；
+- 本项目通过平台接口读取音乐信息；账号目录仅在用户通过官方 App 授权后访问，账号同步保存歌单与曲目元数据，不复制音频文件；
 - 不随仓库分发任何可执行程序；未经许可不得二次分发、转售或捆绑打包；
 - 付费 / 订阅 / 受限内容请通过官方渠道获取；**严禁**用本项目绕过付费墙、DRM 或访问控制；
 - 若你是版权方并认为本仓库侵犯了你的权益，请提供具体链接与权属证明，我会及时核实并处理（含删除相关内容）。
@@ -307,6 +391,7 @@ python tests/verify_sources.py             # 逐个音源连通性体检
 - 音源内核与 50+ 平台客户端来自 [CharlesPikachu/musicdl](https://github.com/CharlesPikachu/musicdl)，作者 **Zhenchao Jin**，感谢上游长期的维护。
 - 前端依赖：[Tailwind CSS](https://tailwindcss.com/)（CDN）、[qrcode](https://github.com/soldair/node-qrcode)、[jsQR](https://github.com/cozmo/jsQR)。
 - 后端依赖：[Flask](https://flask.palletsprojects.com/)、[PyAV](https://pyav.org/)（转码）、[mutagen](https://mutagen.readthedocs.io/)（元数据）。
+- 账号同步使用的固定版本协议依赖及随附 MIT 许可证见[依赖声明](musicdl/web/account_gateway/NOTICE.md)。
 
 <div align="center">
 <sub>如果这个工作台对你有帮助，欢迎点一个 ⭐ Star；有问题请提 Issue。</sub>

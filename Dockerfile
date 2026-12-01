@@ -1,3 +1,8 @@
+FROM node:24-bookworm-slim AS account-deps
+WORKDIR /account-deps
+COPY musicdl/web/account_gateway/package.json musicdl/web/account_gateway/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
 FROM python:3.11-slim
 
 # 设置工作目录
@@ -17,13 +22,16 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # 复制项目源代码
 COPY . .
+COPY --from=account-deps /account-deps/node_modules /app/musicdl/web/account_gateway/node_modules
 
 # 快速以可编辑模式安装当前模块
 RUN pip install --no-cache-dir -e .
 
 # 创建并声明下载持久化挂载目录
-RUN mkdir -p /app/downloads
+RUN mkdir -p /app/downloads /app/account-state
 VOLUME ["/app/downloads"]
+ENV SOUNDFLOW_ACCOUNT_STATE=/app/account-state
+VOLUME ["/app/account-state"]
 
 # 暴露 WebUI 服务端口
 EXPOSE 5050

@@ -26,6 +26,7 @@ from flask import Flask, request, Response, jsonify, send_from_directory, stream
 
 from .sync import create_sync_blueprint
 from .charts import create_charts_blueprint, track_metadata
+from .accounts import create_accounts_blueprint
 
 from musicdl import musicdl
 from musicdl.modules.sources import MusicClientBuilder, BuildMusicClient
@@ -495,6 +496,7 @@ def chart_track_to_payload(track, source):
 
 
 app.register_blueprint(create_charts_blueprint(chart_track_to_payload))
+app.register_blueprint(create_accounts_blueprint())
 
 
 @app.route('/')

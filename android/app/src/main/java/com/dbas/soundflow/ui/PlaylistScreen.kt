@@ -168,17 +168,17 @@ fun PlaylistScreen(vm: AppViewModel) {
                 }
             }
         }
-        items(playlists, key = { it.name }) { playlist ->
+        items(playlists, key = { it.stableKey }) { playlist ->
             PlaylistCard(
                 playlist = playlist,
-                expanded = expanded.contains(playlist.name),
+                expanded = expanded.contains(playlist.stableKey),
                 onToggle = {
-                    expanded = if (expanded.contains(playlist.name)) expanded - playlist.name
-                    else expanded + playlist.name
+                    expanded = if (expanded.contains(playlist.stableKey)) expanded - playlist.stableKey
+                    else expanded + playlist.stableKey
                 },
                 onPlay = { vm.playFromPlaylist(playlist, 0) },
                 onPlayIndex = { vm.playFromPlaylist(playlist, it) },
-                onDelete = { vm.deletePlaylist(playlist.name) }
+                onDelete = { vm.deletePlaylist(playlist.stableKey) }
             )
         }
     }
@@ -341,7 +341,14 @@ private fun PlaylistCard(
                 Column(Modifier.weight(1f)) {
                     Text(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${playlist.tracks.size} 首",
+                        if (playlist.sourceKey.isBlank()) "${playlist.tracks.size} 首"
+                        else "${playlist.tracks.size} 首 · ${when (playlist.platform) {
+                            "netease" -> "网易云"
+                            "qq" -> "QQ 音乐"
+                            "kugou" -> "酷狗音乐"
+                            "qishui" -> "汽水音乐"
+                            else -> playlist.platform.ifBlank { "音乐平台" }
+                        }} · 平台镜像",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

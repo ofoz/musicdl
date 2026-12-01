@@ -22,31 +22,19 @@ class PlaylistStore(context: Context, preferenceName: String = "soundflow_playli
     }
 
     fun upsert(playlist: Playlist): List<Playlist> {
-        val current = load().toMutableList()
-        val idx = current.indexOfFirst { it.name == playlist.name }
-        if (idx >= 0) current[idx] = playlist else current.add(0, playlist)
+        val current = mergePlaylists(load(), listOf(playlist), replaceLocal = true)
         save(current)
         return current
     }
 
     fun upsertAll(playlists: List<Playlist>): List<Playlist> {
-        val current = load().toMutableList()
-        for (playlist in playlists) {
-            val index = current.indexOfFirst { it.name == playlist.name }
-            if (index >= 0) {
-                val tracks = (current[index].tracks + playlist.tracks).distinctBy {
-                    if (it.identifier.isNotBlank()) "${it.source}|${it.identifier}"
-                    else "${it.source}|${it.songName}|${it.singers}"
-                }
-                current[index] = playlist.copy(tracks = tracks)
-            } else current.add(0, playlist)
-        }
+        val current = mergePlaylists(load(), playlists)
         save(current)
         return current
     }
 
-    fun delete(name: String): List<Playlist> {
-        val current = load().filter { it.name != name }
+    fun delete(key: String): List<Playlist> {
+        val current = load().filter { it.stableKey != key }
         save(current)
         return current
     }

@@ -305,10 +305,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun consumeSyncMessage() { _syncMessage.value = null }
 
-    fun deletePlaylist(name: String) {
+    fun deletePlaylist(key: String) {
         viewModelScope.launch {
             try {
-                _playlists.value = withContext(Dispatchers.IO) { store.delete(name) }
+                _playlists.value = withContext(Dispatchers.IO) { store.delete(key) }
             } catch (_: Exception) {
                 _syncMessage.value = "删除歌单失败，请重试"
             }

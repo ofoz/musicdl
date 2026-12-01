@@ -1,2 +1,4 @@
 recursive-include musicdl/modules/wvds *.wvd
 recursive-include musicdl/web/static *
+recursive-include musicdl/web/account_gateway *.cjs package.json package-lock.json LICENSE* NOTICE.md
+prune musicdl/web/account_gateway/node_modules

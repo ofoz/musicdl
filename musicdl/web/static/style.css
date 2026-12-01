@@ -114,6 +114,31 @@ html.dark .soft-action {
 html.dark .soft-action:hover:not(:disabled) { background: #2c3f35; color: #e0eee6; }
 html.dark .soft-action:active:not(:disabled) { background: #32483b; }
 html.dark .soft-action__badge { background: #344b3d; color: #c7dfd0; }
+html.dark #accountSyncPanel > summary { color: #b6e3cb; }
+.account-platform-tabs {
+  display: flex;
+  gap: .25rem;
+  overflow-x: auto;
+  border-bottom: 1px solid #cfe4d8;
+  scrollbar-width: thin;
+}
+.account-platform-tab {
+  flex: 1 0 auto;
+  padding: .65rem .75rem;
+  border-bottom: 2px solid transparent;
+  border-radius: .75rem .75rem 0 0;
+  color: #64756c;
+  font-size: .8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.account-platform-tab:hover { color: #27684b; background: #e7f3ec; }
+.account-platform-tab[aria-selected="true"] { color: #216342; border-bottom-color: #438466; background: #e3f1e9; }
+.account-platform-tab:focus-visible { outline: 2px solid #6eac91; outline-offset: -3px; }
+html.dark .account-platform-tabs { border-bottom-color: #405448; }
+html.dark .account-platform-tab { color: #a9bcb0; }
+html.dark .account-platform-tab:hover { color: #d1e9da; background: #2c3f35; }
+html.dark .account-platform-tab[aria-selected="true"] { color: #b6e3cb; border-bottom-color: #89bfa1; background: #30493a; }
 
 /* 4. 歌曲行轻柔悬浮 */
 .track-row {

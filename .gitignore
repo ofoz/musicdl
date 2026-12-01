@@ -107,3 +107,6 @@ venv.bak/
 musicdl_outputs/
 musicdl_web_downloads/
 *.track_registry.json
+node_modules/
+.account-state/
+.venv-linux/

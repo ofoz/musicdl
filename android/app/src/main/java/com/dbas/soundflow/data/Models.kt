@@ -41,8 +41,18 @@ data class Track(
 @Serializable
 data class Playlist(
     val name: String,
-    val tracks: List<Track> = emptyList()
-)
+    val tracks: List<Track> = emptyList(),
+    val id: String = "",
+    @kotlinx.serialization.SerialName("source_key") val sourceKey: String = "",
+    val platform: String = "",
+    @kotlinx.serialization.SerialName("account_id") val accountId: String = "",
+    @kotlinx.serialization.SerialName("platform_playlist_id") val platformPlaylistId: String = "",
+    val relation: String = "",
+    @kotlinx.serialization.SerialName("synced_at") val syncedAt: Long = 0
+) {
+    // 旧歌单继续按名称识别；平台镜像允许与本地歌单、其他来源同名。
+    val stableKey: String get() = if (sourceKey.isNotBlank()) "account:$sourceKey" else "local:$name"
+}
 
 /** 第三方歌单解析结果 */
 @Serializable

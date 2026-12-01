@@ -2334,6 +2334,7 @@ function updatePlaylistTrackCache(oldTrack, newTrack) {
     const list = getMyPlaylists();
     let changed = false;
     list.forEach(pl => {
+      if (pl.source_key) return;
       if (Array.isArray(pl.tracks)) {
         pl.tracks.forEach((t, idx) => {
           if (t.token === oldTrack.token || (t.song_name === oldTrack.song_name && t.singers === oldTrack.singers)) {
@@ -3079,7 +3080,8 @@ function cleanTrackForStorage(track) {
     quality_label: String(track.quality_label || '').trim(),
     quality_type: String(track.quality_type || 'standard').trim(),
     lossless: Boolean(track.lossless),
-    has_lyric: Boolean(track.has_lyric)
+    has_lyric: Boolean(track.has_lyric),
+    metadata_unavailable: Boolean(track.metadata_unavailable)
   };
 }
 
@@ -3104,9 +3106,34 @@ function saveMyPlaylists(list) {
     localStorage.setItem(STORAGE_KEY_MY_PLAYLISTS, JSON.stringify(cleaned));
   } catch (e) {
     console.error('Save playlists error:', e);
+    return false;
   }
   invalidateFavCache();
   updateMyPlaylistsBadge();
+  return true;
+}
+
+// 平台镜像按来源替换；旧本地备份继续沿用名称合并。
+function mergePlaylistBackup(existing, incoming) {
+  let added = 0;
+  for (const pl of incoming) {
+    if (!pl || typeof pl.name !== 'string' || !Array.isArray(pl.tracks)) continue;
+    const index = existing.findIndex(p => pl.source_key
+      ? p.source_key === pl.source_key
+      : !p.source_key && p.name === pl.name);
+    if (index < 0) { existing.push(pl); added++; }
+    else if (pl.source_key) existing[index] = pl;
+    else {
+      const tracks = [...(existing[index].tracks || [])];
+      const seen = new Set(tracks.map(trackFavKey));
+      for (const t of pl.tracks) {
+        const key = trackFavKey(t);
+        if (!seen.has(key)) { tracks.push(t); seen.add(key); }
+      }
+      existing[index].tracks = tracks;
+    }
+  }
+  return added;
 }
 
 function updateMyPlaylistsBadge() {
@@ -3143,6 +3170,7 @@ function getFavedKeySet() {
   if (favKeyCache) return favKeyCache;
   const set = new Set();
   getMyPlaylists().forEach(pl => {
+    if (pl.source_key) return;
     (pl.tracks || []).forEach(t => {
       const key = trackFavKey(t);
       if (key) set.add(key);
@@ -3185,7 +3213,7 @@ const FAV_TITLE_ON = `已收藏，点击取消（右键管理歌单）`;
 
 // 取默认收藏歌单，缺失则就地创建（不弹窗、不询问）
 function getOrCreateDefaultFavPlaylist(list) {
-  let pl = list.find(p => String(p.name || '').trim() === DEFAULT_FAV_PLAYLIST);
+  let pl = list.find(p => !p.source_key && String(p.name || '').trim() === DEFAULT_FAV_PLAYLIST);
   if (pl) {
     pl.tracks = Array.isArray(pl.tracks) ? pl.tracks : [];
     return { playlist: pl, created: false };
@@ -3217,6 +3245,7 @@ function quickToggleFav(track) {
   if (isTrackFaved(track)) {
     let removedFrom = '';
     list.forEach(pl => {
+      if (pl.source_key) return;
       if (!Array.isArray(pl.tracks)) return;
       const before = pl.tracks.length;
       pl.tracks = pl.tracks.filter(t => trackFavKey(t) !== key);
@@ -3250,7 +3279,7 @@ function playlistHasTrack(pl, track) {
 
 function renderFavPlaylistList() {
   if (!favPlaylistList) return;
-  const playlists = getMyPlaylists();
+  const playlists = getMyPlaylists().filter(pl => !pl.source_key);
   favPlaylistList.innerHTML = '';
 
   if (playlists.length === 0) {
@@ -3327,7 +3356,7 @@ function toggleFavInPlaylist(playlistId, alreadyFaved) {
 
   const list = getMyPlaylists();
   const target = list.find(p => p.id === playlistId);
-  if (!target) return;
+  if (!target || target.source_key) return;
   target.tracks = Array.isArray(target.tracks) ? target.tracks : [];
 
   const key = trackFavKey(track);
@@ -3570,7 +3599,7 @@ function renderMyPlaylistsCards() {
           <span>·</span>
           <span class="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-medium">${pl.source_label || pl.source || '在线歌单'}</span>
           <span>·</span>
-          <span class="text-slate-400 text-[11px]">${pl.createTime || ''}</span>
+          <span class="text-slate-400 text-[11px]">${pl.source_key ? '平台镜像 · ' + ({ owned: '自建', collected: '收藏', liked: '我喜欢' }[pl.relation] || '歌单') + ' · ' + new Date(pl.synced_at * 1000).toLocaleDateString() : (pl.createTime || '')}</span>
         </div>
       `;
       actionButtonsHtml = `
@@ -3672,7 +3701,8 @@ function renderMyPlaylistsCards() {
     const nameCancelBtn = card.querySelector('.pl-rename-cancel-btn');
     const nameTextSpan = card.querySelector('.pl-name-text');
 
-    if (renameBtn && nameViewBox && nameEditBox && nameInput) {
+    if (pl.source_key && renameBtn) renameBtn.remove();
+    if (renameBtn && nameViewBox && nameEditBox && nameInput && !pl.source_key) {
       const openEdit = () => {
         nameViewBox.classList.add('hidden');
         nameEditBox.classList.remove('hidden');
@@ -3957,15 +3987,7 @@ importConfigFileInput.onchange = (e) => {
       }
 
       const existing = getMyPlaylists();
-      const existingIds = new Set(existing.map(p => p.id || p.name));
-      let addedCount = 0;
-
-      data.playlists.forEach(pl => {
-        if (!existingIds.has(pl.id || pl.name)) {
-          existing.push(pl);
-          addedCount++;
-        }
-      });
+      const addedCount = mergePlaylistBackup(existing, data.playlists);
 
       saveMyPlaylists(existing);
 
@@ -4100,6 +4122,12 @@ async function showQrExportModal() {
 function packCompactQrData() {
   const playlists = getMyPlaylists();
   const compactLists = (playlists || []).map(pl => ({
+    k: pl.source_key || '',
+    s: pl.platform || '',
+    a: pl.account_id || '',
+    i: pl.platform_playlist_id || '',
+    r: pl.relation || '',
+    u: pl.synced_at || 0,
     n: String(pl.name || '歌单').trim(),
     t: (pl.tracks || []).map(t => [
       String(t.song_name || '').trim(),
@@ -4368,7 +4396,9 @@ async function handleScannedResult(rawText) {
       const payload = JSON.parse(jsonStr);
       if (payload && Array.isArray(payload.l)) {
         const restoredPlaylists = payload.l.map((item, idx) => ({
-          id: `pl_qr_${Date.now()}_${idx}`,
+          id: item.k ? `account_${item.k}` : `pl_qr_${Date.now()}_${idx}`,
+          source_key: item.k || '', platform: item.s || '', account_id: item.a || '',
+          platform_playlist_id: item.i || '', relation: item.r || '', synced_at: item.u || 0,
           name: item.n || `同步歌单 ${idx + 1}`,
           status: 'done',
           tracks: (item.t || []).map(arr => ({
@@ -4412,25 +4442,7 @@ function applyRestoredConfig(data) {
   }
 
   const existing = getMyPlaylists();
-  const existingNames = new Set(existing.map(p => p.name));
-  let addedCount = 0;
-
-  data.playlists.forEach(pl => {
-    if (!existingNames.has(pl.name)) {
-      existing.push(pl);
-      addedCount++;
-    } else {
-      const target = existing.find(p => p.name === pl.name);
-      if (target && Array.isArray(target.tracks) && Array.isArray(pl.tracks)) {
-        const tSet = new Set(target.tracks.map(t => t.song_name + '|' + t.singers));
-        pl.tracks.forEach(nt => {
-          if (!tSet.has(nt.song_name + '|' + nt.singers)) {
-            target.tracks.push(nt);
-          }
-        });
-      }
-    }
-  });
+  const addedCount = mergePlaylistBackup(existing, data.playlists);
 
   saveMyPlaylists(existing);
 

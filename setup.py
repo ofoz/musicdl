@@ -37,7 +37,7 @@ setup(
     license_files=("LICENSE",),
     include_package_data=True,
     packages=find_packages(),
-    package_data={"musicdl": ["modules/wvds/*.wvd", "web/static/*", "web/static/**/*"]},
+    package_data={"musicdl": ["modules/wvds/*.wvd", "web/static/*", "web/static/**/*", "web/account_gateway/*.cjs", "web/account_gateway/*.json", "web/account_gateway/LICENSE*", "web/account_gateway/NOTICE.md"]},
     entry_points={
         'console_scripts': [
             'musicdl = musicdl.musicdl:MusicClientCMD',

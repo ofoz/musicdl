@@ -23,8 +23,12 @@ services:
       # 前端静态资源直接映射宿主机：Dockerfile 里是 COPY . .，
       # 不挂载的话改了 HTML/CSS/JS 必须 --build 才会进容器（git pull 只改了宿主机）
       - ./musicdl/web/static:/app/musicdl/web/static:ro
+      # 平台凭据、会话与同步快照；必须与公开下载目录分离，并一起备份密钥。
+      - ./.account-state:/app/account-state
     environment:
       - TZ=Asia/Shanghai
+      - SOUNDFLOW_ACCOUNT_STATE=/app/account-state
+      - SOUNDFLOW_PUBLIC_ORIGIN=https://music.dbas.fun
     logging:
       driver: "json-file"
       options:
