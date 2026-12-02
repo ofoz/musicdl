@@ -2,6 +2,8 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { Kugou, Qishui, kugouTrack, qishuiTrack } = require('../providers2.cjs');
+const { qishuiQrAuthorize } = require('../qr-handoff.cjs');
+const QRCode = require('qrcode');
 const reply = data => ({ status: 200, body: { status: 1, data } });
 
 test('酷狗二维码和授权页共享临时键，换码撤销旧会话', async () => {
@@ -30,6 +32,25 @@ test('酷狗二维码和授权页共享临时键，换码撤销旧会话', async
 });
 const kgState = () => ({ credential: { userid: '42', token: 'PRIVATE' }, profile: { id: '42', name: '测试用户' } });
 const qsState = () => ({ session: { userId: '42', user: { id: '42', nickname: '测试用户' } }, profile: { id: '42', name: '测试用户' } });
+const qishuiAuthUrl = 'aweme://authorizedy?certification_scope=&client_key=aw4bbxfujo741d09&not_skip_confirm=true&openid=&optional_scope_check=&optional_scope_uncheck=&qr_source_aid=0&scopes=user_info%2Cluna.openapi.platform.interaction%2Cluna.openapi.platform.me_tab%2Cluna.commerce.openapi_platform.vip_info&source=pc_auth&token=qr-token-123&user_ticket=';
+
+test('汽水二维码可提取同次抖音授权链接，异常链接回退扫码', async () => {
+  const image = await QRCode.toDataURL(qishuiAuthUrl, { width: 360, margin: 2 });
+  assert.equal(qishuiQrAuthorize(image), qishuiAuthUrl);
+  assert.equal(qishuiQrAuthorize(image.replace('data:image/png;base64,', 'data:image/jpeg;base64,')), null);
+});
+
+test('汽水登录响应仅从本次二维码提取 App 链接', async () => {
+  const imageUrl = await QRCode.toDataURL(qishuiAuthUrl, { width: 360, margin: 2 });
+  const provider = qishui({}, async () => {}, sessions => ({
+    start: async () => ({ key: 'same-session' }),
+    qr: key => { assert.equal(key, 'same-session'); return { imageUrl }; },
+    cancel() {}, check: async () => ({ state: 'waiting' }), logout() {},
+  }));
+  const qr = await provider.start();
+  assert.equal(qr.app_authorize_url, qishuiAuthUrl);
+  assert.equal((await provider.poll(qr.id)).status, 'waiting');
+});
 function qishui(state = qsState(), platform = async () => {}, authFactory) {
   return new Qishui(state, () => {}, { lib: { createQishuiDeviceId: crypto.randomUUID }, client: { platform },
     auth: authFactory || (sessions => ({ status: async () => sessions.get().user,

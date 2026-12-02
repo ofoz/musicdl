@@ -29,8 +29,8 @@ async function setup() {
     const path = url.slice('/api/accounts/'.length); calls.push(path);
     let result;
     if (path === 'session') result = { csrf: 'test' };
-    else if (path === 'state') result = { platforms: [{ id: 'qq', label: 'QQ 音乐' }, { id: 'netease', label: '网易云' }, { id: 'kugou', label: '酷狗' }], job: null };
-    else if (path.endsWith('/start')) result = { id: `qr-${++sequence}`, image: 'data:image/png;base64,abc', expires_at: now + 180000, app_authorize_url: (path.startsWith('kugou/') ? 'https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=' : 'https://y.qq.com/m/client/qr_code_login/authorize.html?qrcode_id=') + sequence };
+    else if (path === 'state') result = { platforms: [{ id: 'qq', label: 'QQ 音乐' }, { id: 'netease', label: '网易云' }, { id: 'kugou', label: '酷狗' }, { id: 'qishui', label: '汽水' }], job: null };
+    else if (path.endsWith('/start')) result = { id: `qr-${++sequence}`, image: 'data:image/png;base64,abc', expires_at: now + 180000, app_authorize_url: path.startsWith('kugou/') ? 'https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=' + sequence : path.startsWith('qishui/') ? 'aweme://authorizedy?certification_scope=&client_key=aw4bbxfujo741d09&not_skip_confirm=true&openid=&optional_scope_check=&optional_scope_uncheck=&qr_source_aid=0&scopes=user_info,luna.openapi.platform.interaction,luna.openapi.platform.me_tab,luna.commerce.openapi_platform.vip_info&source=pc_auth&token=qr-token-' + sequence + '&user_ticket=' : 'https://y.qq.com/m/client/qr_code_login/authorize.html?qrcode_id=' + sequence };
     else if (path.endsWith('/poll')) result = await pollResult(JSON.parse(options.body).id);
     else if (path.endsWith('/playlists')) result = { playlists: [] };
     else result = {};
@@ -127,5 +127,19 @@ test('酷狗使用本次授权入口，回前台成功后读取酷狗目录', as
   assert.ok(app.calls.includes('kugou/playlists'));
   assert.ok(app.find('已连接：酷狗测试'));
   assert.equal(app.find('打开酷狗音乐授权（试用）'), undefined);
+  assert.equal(app.timers.size, 0);
+});
+
+
+test('汽水使用同次二维码中的抖音授权入口，回前台成功后读取汽水目录', async () => {
+  const app = await setup();
+  app.find('汽水').onclick(); await flush();
+  await app.find('手机 App 登录').onclick();
+  const link = app.find('打开抖音授权汽水音乐（试用）');
+  assert.equal(new URL(link.href).protocol, 'aweme:');
+  app.setPoll(async () => ({ status: 'connected', profile: { id: '42', name: '汽水测试' } }));
+  app.resume(); await flush();
+  assert.ok(app.calls.includes('qishui/playlists'));
+  assert.ok(app.find('已连接：汽水测试'));
   assert.equal(app.timers.size, 0);
 });

@@ -13,6 +13,7 @@
     "@neteasecloudmusicapienhanced/api": "4.41.1",
     "@yakult-green-tea/qq-music-api": "3.3.5",
     "kugoumusicapi": "https://codeload.github.com/MakcRe/KuGouMusicApi/tar.gz/fe1838ae58ea69f84941ffa8758a34a9121bb2ea",
+    "pngjs": "5.0.0",
     "qishui-music-api": "0.2.2"
   }
 }

@@ -2,6 +2,7 @@
 const crypto = require('node:crypto');
 const path = require('node:path');
 const { PublicError, incomplete, countOf } = require('./providers.cjs');
+const { qishuiQrAuthorize } = require('./qr-handoff.cjs');
 
 const loginRequired = () => { throw new PublicError('平台登录已失效，请重新扫码连接', 401); };
 const qishuiCount = playlist => {
@@ -199,7 +200,7 @@ class Qishui {
     if (generation !== this.generation) { this.auth.cancel(key); throw new PublicError('扫码请求已取消，请重新连接', 409); }
     this.pending = { id: crypto.randomUUID(), key, expires: Date.now() + 300000 };
     const { imageUrl: image } = this.auth.qr(key);
-    return { id: this.pending.id, image, expires_at: this.pending.expires, hint: '请使用抖音 App 扫码，为汽水音乐账号确认授权' };
+    return { id: this.pending.id, image, expires_at: this.pending.expires, app_authorize_url: qishuiQrAuthorize(image), hint: '请使用抖音 App 扫码，为汽水音乐账号确认授权' };
   }
   async poll(id) {
     const pending = this.pending;

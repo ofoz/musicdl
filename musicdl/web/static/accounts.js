@@ -220,7 +220,7 @@
       view.channel.setAttribute('aria-label', 'QQ 登录方式'); actions.append(view.channel);
       view.channel.onchange = () => { void cancelQr(view).catch(error => message(error.message, true)); };
     }
-    if (handoff && ['netease', 'qq', 'kugou'].includes(data.id)) {
+    if (handoff && ['netease', 'qq', 'kugou', 'qishui'].includes(data.id)) {
       const app = button('手机 App 登录', () => startQr(view, true));
       if (handoff.mobile(navigator.userAgent)) actions.prepend(app); else actions.append(app);
     }

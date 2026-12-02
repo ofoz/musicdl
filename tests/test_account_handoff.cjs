@@ -2,6 +2,24 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { build, mobile, embedded } = require('../musicdl/web/static/account-handoff.js');
 
+test('汽水使用二维码中的同次抖音授权链接', () => {
+  const target = 'aweme://authorizedy?certification_scope=&client_key=aw4bbxfujo741d09&not_skip_confirm=true&openid=&optional_scope_check=&optional_scope_uncheck=&qr_source_aid=0&scopes=user_info%2Cluna.openapi.platform.interaction%2Cluna.openapi.platform.me_tab%2Cluna.commerce.openapi_platform.vip_info&source=pc_auth&token=qr-token-123&user_ticket=';
+  const launch = build('qishui', { app_authorize_url: target }, 'qqmusic', 'Android 10');
+  assert.equal(launch.url, target);
+  assert.equal(launch.direct, true);
+  assert.match(launch.label, /抖音/);
+  const invalid = [
+    'https://evil.test/?token=bad',
+    target.replace('authorizedy', 'evil'),
+    target.replace('aw4bbxfujo741d09', 'untrusted-client'),
+    target.replace('source=pc_auth', 'source=other'),
+    target.replace('token=qr-token-123', 'token='),
+    target + '&token=attacker',
+    target.replace('luna.openapi.platform.me_tab', 'other.scope'),
+  ];
+  for (const value of invalid) assert.equal(build('qishui', { app_authorize_url: value }), null);
+});
+
 test('酷狗 Android 与 iOS 使用同次二维码及官方参数结构', () => {
   const target = 'https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=qr%2B%26%3D%3F';
   for (const [ua, scheme] of [['Android 10', 'kugou'], ['iPhone', 'kugouurl'], ['iPad', 'kugouurl']]) {
