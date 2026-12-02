@@ -39,9 +39,6 @@ class PlaybackService : MediaSessionService() {
                     val commands = MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
                         .remove(Player.COMMAND_SEEK_BACK)
                         .remove(Player.COMMAND_SEEK_FORWARD)
-                        // 通用 previous 会在已播放数秒后重播本曲；统一使用明确的按曲切换。
-                        .remove(Player.COMMAND_SEEK_TO_PREVIOUS)
-                        .remove(Player.COMMAND_SEEK_TO_NEXT)
                         .build()
                     return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailablePlayerCommands(commands)

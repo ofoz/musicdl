@@ -82,8 +82,6 @@ class MediaControlsDeviceTest {
             onMain {
                 assertFalse(player.availableCommands.contains(Player.COMMAND_SEEK_BACK))
                 assertFalse(player.availableCommands.contains(Player.COMMAND_SEEK_FORWARD))
-                assertFalse(player.availableCommands.contains(Player.COMMAND_SEEK_TO_PREVIOUS))
-                assertFalse(player.availableCommands.contains(Player.COMMAND_SEEK_TO_NEXT))
                 assertTrue(player.availableCommands.contains(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM))
                 assertTrue(player.availableCommands.contains(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM))
                 assertTrue(player.availableCommands.contains(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
