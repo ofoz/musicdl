@@ -37,14 +37,14 @@ class AccountApi(context: Context) {
         post("$platform/poll", AccountIdRequest(id))
 
     suspend fun cancel(platform: String, id: String) {
-        post<AccountEmptyResponse>("$platform/cancel", AccountIdRequest(id))
+        post<AccountEmptyResponse, AccountIdRequest>("$platform/cancel", AccountIdRequest(id))
     }
 
     suspend fun playlists(platform: String): AccountCatalog =
         post("$platform/playlists", AccountEmptyResponse())
 
     suspend fun logout(platform: String) {
-        post<AccountEmptyResponse>("$platform/logout", AccountEmptyResponse())
+        post<AccountEmptyResponse, AccountEmptyResponse>("$platform/logout", AccountEmptyResponse())
     }
 
     suspend fun sync(platform: String, ids: List<String>): AccountJobEnvelope =
@@ -55,7 +55,7 @@ class AccountApi(context: Context) {
     suspend fun jobResult(): AccountJobResult = get("job/result")
 
     suspend fun cancelJob() {
-        post<AccountSuccessResponse>("job/cancel", AccountEmptyResponse())
+        post<AccountSuccessResponse, AccountEmptyResponse>("job/cancel", AccountEmptyResponse())
     }
 
     private suspend fun establishSession() = withContext(Dispatchers.IO) {
