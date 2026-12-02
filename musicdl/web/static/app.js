@@ -1812,6 +1812,40 @@ function updatePlayerCover(coverUrl) {
 
 // ===== 系统媒体中心 / 锁屏元数据 =====
 // 浏览器内播放器的封面与系统媒体通知是两套状态，必须显式写入 Media Session。
+const MEDIA_SESSION_BUILD = '20261202_media_session_lifecycle';
+const mediaSessionStatus = { reason: '初始化', registrations: 0, actions: {}, lastAction: '尚未收到' };
+let mediaSessionRefreshTimer = null;
+
+// 仅测试链接启用；不读取账号、歌单或音频地址，也不上传诊断数据。
+function renderMediaSessionDiagnostics() {
+  if (new URL(window.location.href).searchParams.get('mediaDebug') !== '1') return;
+  let panel = document.getElementById('mediaSessionDiagnostics');
+  if (!panel) {
+    panel = document.createElement('details');
+    panel.id = 'mediaSessionDiagnostics';
+    panel.style.cssText = 'position:fixed;left:12px;right:12px;top:12px;z-index:10000;max-height:45vh;overflow:auto;padding:10px;border:1px solid #059669;border-radius:12px;background:#fff;color:#0f172a;font-size:12px;box-shadow:0 4px 20px #0002;';
+    const summary = document.createElement('summary');
+    summary.textContent = '锁屏控制诊断（点此展开）';
+    panel.appendChild(summary);
+    const output = document.createElement('pre');
+    output.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;';
+    panel.appendChild(output);
+    document.body.appendChild(panel);
+  }
+  const labels = { previoustrack: '上一曲', nexttrack: '下一曲', seekbackward: '快退', seekforward: '快进', seekto: '进度拖动', play: '播放', pause: '暂停', stop: '停止' };
+  panel.querySelector('pre').textContent = [
+    `版本：${MEDIA_SESSION_BUILD}`,
+    `系统媒体接口：${typeof navigator.mediaSession?.setActionHandler === 'function' ? '可用' : '不可用'}`,
+    `访问协议：${window.location.protocol}`,
+    `播放状态：${audioElement.paused ? '暂停' : '播放中'}`,
+    `最近同步：${mediaSessionStatus.reason}（${mediaSessionStatus.registrations} 次）`,
+    ...Object.entries(mediaSessionStatus.actions).map(([action, result]) => `${labels[action] || action}：${result}`),
+    `最近系统指令：${mediaSessionStatus.lastAction}`,
+    `浏览器：${navigator.userAgent}`,
+    '注册成功仅代表浏览器接受了指令，锁屏显示仍需实际验证。'
+  ].join('\n');
+}
+
 // 按当前页面来源生成封面绝对地址，兼容局域网和 HTTPS 部署。
 function toMediaSessionUrl(url) {
   if (!url) return '';
@@ -1877,8 +1911,27 @@ function updateMediaSessionPositionState(force = false) {
   } catch (e) {}
 }
 
-function setupMediaSession() {
-  if (!navigator.mediaSession || typeof navigator.mediaSession.setActionHandler !== 'function') return;
+function setupMediaSession(reason = '初始化') {
+  mediaSessionStatus.reason = reason;
+  if (!navigator.mediaSession || typeof navigator.mediaSession.setActionHandler !== 'function') {
+    renderMediaSessionDiagnostics();
+    return;
+  }
+  mediaSessionStatus.registrations += 1;
+  function register(action, handler) {
+    try {
+      navigator.mediaSession.setActionHandler(action, handler ? details => {
+        mediaSessionStatus.lastAction = action;
+        renderMediaSessionDiagnostics();
+        return handler(details);
+      } : null);
+      mediaSessionStatus.actions[action] = handler ? '已注册' : '已关闭';
+    } catch (error) {
+      mediaSessionStatus.actions[action] = `失败：${error.name || 'Error'} ${error.message || ''}`;
+    }
+  }
+  // 先移除时间跳转按钮，再发布完整的切歌控制；保留 seekto 供系统进度条使用。
+  ['seekbackward', 'seekforward'].forEach(action => register(action, null));
   const handlers = {
     play: () => {
       if (audioElement.src) safePlay();
@@ -1901,16 +1954,33 @@ function setupMediaSession() {
       updateMediaSessionPositionState(true);
     }
   };
-  Object.entries(handlers).forEach(([action, handler]) => {
-    try { navigator.mediaSession.setActionHandler(action, handler); } catch (e) {}
-  });
-  // 锁屏媒体控件使用切歌按钮，不显示快退/快进按钮。
-  ['seekbackward', 'seekforward'].forEach(action => {
-    try { navigator.mediaSession.setActionHandler(action, null); } catch (e) {}
-  });
+  Object.entries(handlers).forEach(([action, handler]) => register(action, handler));
+  renderMediaSessionDiagnostics();
+}
+
+function refreshMediaSessionControls(reason) {
+  clearTimeout(mediaSessionRefreshTimer);
+  if (!state.currentTrack) return;
+  const sync = label => {
+    updateMediaSessionPlaybackState(audioElement.paused ? 'paused' : 'playing');
+    setupMediaSession(label);
+    updateMediaSessionPositionState(true);
+  };
+  sync(reason);
+  // WebKit 在建立/重建系统媒体监听器前可能只保存 JS 回调，未发布系统指令。
+  // 播放及页面生命周期变化时重新发布；稍后补一次，覆盖原生播放器异步激活。
+  // 不在 timeupdate 中反复注册，避免持续刷新系统控件。
+  if (!audioElement.paused) {
+    mediaSessionRefreshTimer = setTimeout(() => {
+      mediaSessionRefreshTimer = null;
+      if (state.currentTrack) sync(`${reason} / 延迟同步`);
+    }, 250);
+  }
 }
 
 setupMediaSession();
+document.addEventListener('visibilitychange', () => refreshMediaSessionControls(document.hidden ? '进入后台' : '返回前台'));
+window.addEventListener('pageshow', () => refreshMediaSessionControls('页面恢复'));
 
 // ============================================================================
 // 播放引擎：断流自愈 + 停滞看门狗 + 断点续播
@@ -2493,8 +2563,7 @@ audioElement.onerror = () => {
 // waiting/stalled 表示正在缓冲（即没有前进），绝不能刷新基准，否则永远探测不到卡死
 audioElement.onplaying = () => {
   markProgress();
-  updateMediaSessionPlaybackState('playing');
-  updateMediaSessionPositionState(true);
+  refreshMediaSessionControls('音频开始播放');
   // 缓冲结束恢复出声时补一次对齐，避免暂停/缓冲期间歌词停在旧行
   syncLyric(audioElement.currentTime || 0, { force: true });
 };
@@ -2507,9 +2576,8 @@ audioElement.onseeked = () => {
 
 audioElement.onplay = () => {
   updatePlayPauseIcon(true);
-  updateMediaSessionPlaybackState('playing');
   updateMediaSessionMetadata(state.currentTrack);
-  updateMediaSessionPositionState(true);
+  refreshMediaSessionControls('播放请求');
   if (state.currentTrack) {
     const t = state.currentTrack;
     const artistText = `${t.singers} · ${t.source_label || '主流音源'}`;
@@ -2521,8 +2589,7 @@ audioElement.onplay = () => {
 
 audioElement.onpause = () => {
   updatePlayPauseIcon(false);
-  updateMediaSessionPlaybackState('paused');
-  updateMediaSessionPositionState(true);
+  refreshMediaSessionControls('暂停');
   refreshTitle();
   // 暂停后不会再触发 timeupdate，这里必须补一次，
   // 否则「暂停状态下歌词才加载出来」会一直没有任何高亮
