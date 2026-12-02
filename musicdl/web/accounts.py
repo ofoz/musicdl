@@ -356,9 +356,10 @@ def create_accounts_blueprint(directory=None, service=None):
     def same_origin():
         origin = request.headers.get('Origin')
         allowed = os.environ.get('SOUNDFLOW_PUBLIC_ORIGIN', request.host_url).rstrip('/')
+        client = request.headers.get('X-SoundFlow-Client')
         if request.headers.get('Sec-Fetch-Site') == 'cross-site' or (origin and origin.rstrip('/') != allowed):
             raise AccountError('账号请求来源不匹配，请从本站页面操作', 403)
-        if request.headers.get('X-SoundFlow-Client') != 'web':
+        if client not in ('web', 'android'):
             raise AccountError('缺少账号请求标识', 403)
 
     def owner(mutation=False):

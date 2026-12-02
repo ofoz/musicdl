@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const handoff = require('../musicdl/web/static/account-handoff.js');
+class TestFile { constructor(parts, name, options) { this.parts = parts; this.name = name; this.type = options.type; } }
 
 // 用最小 DOM 驱动真实账号界面，检查跨 App 切换时的会话生命周期。
 class Node {
@@ -19,7 +20,7 @@ class Node {
   querySelectorAll() { return []; }
 }
 const flush = () => new Promise(resolve => setImmediate(resolve));
-async function setup() {
+async function setup(userAgent = 'Mozilla Android 10', browser = {}) {
   const nodes = Object.fromEntries(['accountSyncPanel', 'accountSyncBody', 'accountSyncNotice', 'accountSyncProgress'].map(id => [id, new Node()]));
   const panel = nodes.accountSyncPanel; panel.open = true;
   const document = new Node(); document.createElement = tag => new Node(tag); document.getElementById = id => nodes[id];
@@ -37,7 +38,7 @@ async function setup() {
     return { ok: true, json: async () => result };
   };
   vm.runInNewContext(fs.readFileSync(require.resolve('../musicdl/web/static/accounts.js'), 'utf8'), {
-    window, document, navigator: { userAgent: 'Mozilla Android 10' }, fetch,
+    window, document, navigator: { userAgent, ...browser.navigator }, fetch, File: TestFile, atob: () => 'qr-bytes',
     localStorage: { getItem: () => '' }, myPlaylistsModal: new Node(),
     MutationObserver: class { observe() {} }, Date: { now: () => now },
     setTimeout: fn => { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout: id => timers.delete(id),
@@ -136,10 +137,66 @@ test('汽水使用同次二维码中的抖音授权入口，回前台成功后�
   app.find('汽水').onclick(); await flush();
   await app.find('手机 App 登录').onclick();
   const link = app.find('打开抖音授权汽水音乐（试用）');
-  assert.equal(new URL(link.href).protocol, 'aweme:');
+  assert.ok(link.href.startsWith('intent://authorizedy?'));
   app.setPoll(async () => ({ status: 'connected', profile: { id: '42', name: '汽水测试' } }));
   app.resume(); await flush();
   assert.ok(app.calls.includes('qishui/playlists'));
   assert.ok(app.find('已连接：汽水测试'));
   assert.equal(app.timers.size, 0);
+});
+
+test('汽水 iPhone 流程先提示保存二维码，再打开抖音相册扫码', async () => {
+  const app = await setup('Mozilla iPhone');
+  app.find('汽水').onclick(); await flush();
+  await app.find('手机 App 登录').onclick();
+  const link = app.find('打开抖音 App（需相册扫码）');
+  assert.equal(link.href, 'https://www.douyin.com/');
+  assert.ok(app.all().some(node => node.textContent.includes('请先保存二维码，再打开抖音，在扫一扫中选择相册识别并确认；完成后返回此网页。')));
+  const labels = app.all().map(node => node.textContent);
+  assert.ok(labels.indexOf('存到相册') < labels.indexOf('打开抖音 App（需相册扫码）'));
+});
+
+test('iPhone 使用系统分享菜单保存二维码到照片', async () => {
+  const shares = [];
+  const app = await setup('Mozilla iPhone', { navigator: {
+    canShare: payload => payload.files?.length === 1,
+    share: payload => { shares.push(payload); return Promise.resolve(); },
+  } });
+  app.find('汽水').onclick(); await flush();
+  await app.find('手机 App 登录').onclick();
+  const save = app.find('存到相册');
+  let prevented = false;
+  save.onclick({ preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(shares.length, 1);
+  assert.equal(shares[0].files[0].name, 'soundflow-qishui-login.png');
+  assert.equal(shares[0].files[0].type, 'image/png');
+  assert.match(app.nodes.accountSyncNotice.textContent, /存储图像/);
+});
+
+test('iPhone 浏览器不支持分享图片时不跳空白页并提示长按二维码', async () => {
+  const app = await setup('Mozilla iPhone');
+  app.find('汽水').onclick(); await flush();
+  await app.find('手机 App 登录').onclick();
+  const save = app.find('存到相册');
+  assert.equal(save.target, undefined);
+  assert.equal(save.href, undefined);
+  assert.equal(save.download, undefined);
+  let prevented = false;
+  save.onclick({ preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.match(app.nodes.accountSyncNotice.textContent, /长按页面中的二维码图片/);
+});
+
+test('桌面端只提供二维码登录，不显示手机 App 登录或平台唤起链接', async () => {
+  const app = await setup('Mozilla Windows NT 10.0 Win64 x64');
+  assert.equal(app.find('手机 App 登录'), undefined);
+  await app.find('扫码连接').onclick();
+  assert.equal(app.find('打开 QQ 音乐授权（试用）'), undefined);
+  assert.equal(app.calls.filter(path => path.endsWith('/start')).length, 1);
+});
+
+test('使用桌面 UA 的触屏 iPad 仍显示手机 App 登录', async () => {
+  const app = await setup('Mozilla Macintosh', { navigator: { platform: 'MacIntel', maxTouchPoints: 5 } });
+  assert.ok(app.find('手机 App 登录'));
 });

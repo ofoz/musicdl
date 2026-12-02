@@ -3558,7 +3558,7 @@ function renderMyPlaylistsCards() {
 
     if (isParsing) {
       statusBadgeHtml = `
-        <div class="text-xs text-emerald-800 flex items-center gap-1.5 mt-0.5 font-medium">
+        <div class="text-xs text-emerald-800 flex flex-wrap items-center gap-x-1.5 gap-y-1 mt-0.5 font-medium">
           <svg class="animate-spin w-3.5 h-3.5 text-emerald-600" viewBox="0 0 24 24">
             <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
@@ -3594,12 +3594,10 @@ function renderMyPlaylistsCards() {
     } else {
       // 就绪状态
       statusBadgeHtml = `
-        <div class="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
+        <div class="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1 mt-1">
           <span class="text-emerald-700 font-bold font-mono">${pl.tracks ? pl.tracks.length : 0} 首曲目</span>
-          <span>·</span>
           <span class="px-1.5 py-0.2 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-medium">${pl.source_label || pl.source || '在线歌单'}</span>
-          <span>·</span>
-          <span class="text-slate-400 text-[11px]">${pl.source_key ? '平台镜像 · ' + ({ owned: '自建', collected: '收藏', liked: '我喜欢' }[pl.relation] || '歌单') + ' · ' + new Date(pl.synced_at * 1000).toLocaleDateString() : (pl.createTime || '')}</span>
+          <span class="text-slate-400 text-[11px] basis-full sm:basis-auto">${pl.source_key ? '平台镜像 · ' + ({ owned: '自建', collected: '收藏', liked: '我喜欢' }[pl.relation] || '歌单') + ' · ' + new Date(pl.synced_at * 1000).toLocaleDateString() : (pl.createTime || '')}</span>
         </div>
       `;
       actionButtonsHtml = `
@@ -3621,7 +3619,7 @@ function renderMyPlaylistsCards() {
 
     card.innerHTML = `
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
+        <div class="flex items-start sm:items-center gap-3 min-w-0">
           ${isParsing ? `
             <div class="w-12 h-12 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center shrink-0 text-emerald-600">
               <svg class="animate-spin w-5 h-5" viewBox="0 0 24 24">

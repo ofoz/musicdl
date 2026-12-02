@@ -78,6 +78,21 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.post('unknown/start').status_code, 404)
         self.assertEqual(self.client.get('/api/accounts/state').headers['Cache-Control'], 'no-store')
 
+    def test_android_native_client_has_isolated_csrf_protected_session(self):
+        native = self.app.test_client()
+        session = native.post('/api/accounts/session', json={}, headers={'X-SoundFlow-Client': 'android'})
+        self.assertEqual(session.status_code, 200)
+        self.assertTrue(session.json['csrf'])
+        cookie = native.get_cookie(accounts.COOKIE, path='/api/accounts')
+        self.assertIsNotNone(cookie)
+        self.assertTrue(cookie.http_only)
+        headers = {'X-SoundFlow-Client': 'android', 'X-SoundFlow-CSRF': session.json['csrf']}
+        self.assertEqual(native.get('/api/accounts/state').status_code, 200)
+        self.assertEqual(native.post('/api/accounts/qq/start', json={'channel': 'qqmusic'}, headers=headers).status_code, 200)
+        self.assertEqual(native.post('/api/accounts/qq/logout', json={}, headers=headers).status_code, 200)
+        self.assertEqual(native.post('/api/accounts/qq/start', json={}, headers={**headers, 'Origin': 'https://evil.test'}).status_code, 403)
+        self.assertEqual(native.post('/api/accounts/qq/start', json={}, headers={**headers, 'Sec-Fetch-Site': 'cross-site'}).status_code, 403)
+
     def test_two_clients_cannot_read_or_cancel_other_device_job(self):
         self.connect()
         self.sync(['1'])

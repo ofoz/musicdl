@@ -7,6 +7,10 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.dbas.soundflow.data.Api
+import com.dbas.soundflow.data.AccountApi
+import com.dbas.soundflow.data.AccountJob
+import com.dbas.soundflow.data.AccountPlatform
+import com.dbas.soundflow.data.AccountQr
 import com.dbas.soundflow.data.SyncContent
 import com.dbas.soundflow.data.Playlist
 import com.dbas.soundflow.data.PlaylistParseResult
@@ -27,11 +31,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     val player = PlayerController(app)
     val store = PlaylistStore(app)
+    private val accountApi = AccountApi(app)
 
     // ---- 搜索 ----
     private val _searchResults = MutableStateFlow<List<Track>>(emptyList())
@@ -58,6 +64,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val _syncStatus = MutableStateFlow<SyncStatus?>(null)
     val syncStatus: StateFlow<SyncStatus?> = _syncStatus
     data class SyncStatus(val message: String, val success: Boolean)
+
+    data class AccountUiState(
+        val loaded: Boolean = false,
+        val loading: Boolean = false,
+        val platforms: List<AccountPlatform> = emptyList(),
+        val selectedPlatform: String = "qq",
+        val qrPlatform: String = "",
+        val qr: AccountQr? = null,
+        val selectedPlaylistIds: Set<String> = emptySet(),
+        val message: String? = null,
+        val syncing: Boolean = false,
+        val job: AccountJob? = null
+    )
+
+    private val _accountUi = MutableStateFlow(AccountUiState())
+    val accountUi: StateFlow<AccountUiState> = _accountUi
+    private var accountLoginJob: Job? = null
+    private var accountSyncJob: Job? = null
 
     // 榜单与个人歌单分别保存；浏览榜单不会向本地歌单写入任何内容。
     private val chartPreferences = app.getSharedPreferences("soundflow_charts", 0)
@@ -304,6 +328,221 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun consumeSyncMessage() { _syncMessage.value = null }
+
+    fun loadPlatformAccounts(force: Boolean = false) {
+        if (_accountUi.value.loading || (_accountUi.value.loaded && !force)) return
+        viewModelScope.launch {
+            _accountUi.value = _accountUi.value.copy(loading = true, message = null)
+            try {
+                val overview = accountApi.overview()
+                val previous = _accountUi.value
+                val selected = previous.selectedPlatform.takeIf { id -> overview.platforms.any { it.id == id } }
+                    ?: overview.platforms.firstOrNull()?.id.orEmpty()
+                val selectedAccount = overview.platforms.firstOrNull { it.id == selected }
+                val availableIds = selectedAccount?.catalog?.map { it.id }?.toSet().orEmpty()
+                val selectedIds = if (previous.loaded && previous.selectedPlatform == selected) {
+                    previous.selectedPlaylistIds intersect availableIds
+                } else {
+                    availableIds
+                }
+                _accountUi.value = _accountUi.value.copy(
+                    loaded = true, loading = false, platforms = overview.platforms,
+                    selectedPlatform = selected, selectedPlaylistIds = selectedIds, job = overview.job,
+                    syncing = overview.job?.status == "running", message = null
+                )
+                if (overview.job?.status == "running") {
+                    accountSyncJob?.cancel()
+                    accountSyncJob = viewModelScope.launch { watchAccountJob(overview.job) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _accountUi.value = _accountUi.value.copy(loading = false, message = e.message ?: "平台账号暂时无法连接")
+            }
+        }
+    }
+
+    fun selectAccountPlatform(platform: String) {
+        val selected = _accountUi.value.platforms.firstOrNull { it.id == platform } ?: return
+        val oldQrPlatform = _accountUi.value.qrPlatform
+        val oldQr = _accountUi.value.qr
+        if (oldQrPlatform.isNotBlank() && oldQrPlatform != platform && oldQr != null) {
+            accountLoginJob?.cancel()
+            accountLoginJob = null
+            viewModelScope.launch { runCatching { accountApi.cancel(oldQrPlatform, oldQr.id) } }
+        }
+        _accountUi.value = _accountUi.value.copy(
+            selectedPlatform = platform,
+            qr = if (oldQrPlatform != platform) null else _accountUi.value.qr,
+            qrPlatform = if (oldQrPlatform != platform) "" else oldQrPlatform,
+            selectedPlaylistIds = selected.catalog.map { it.id }.toSet(),
+            message = null
+        )
+    }
+
+    fun connectPlatformAccount(platform: String) {
+        if (!_accountUi.value.loaded || _accountUi.value.loading || _accountUi.value.syncing) return
+        accountLoginJob?.cancel()
+        accountLoginJob = viewModelScope.launch {
+            val previousPlatform = _accountUi.value.qrPlatform
+            val previousQr = _accountUi.value.qr
+            if (previousPlatform.isNotBlank() && previousQr != null) {
+                runCatching { accountApi.cancel(previousPlatform, previousQr.id) }
+            }
+            _accountUi.value = _accountUi.value.copy(qr = null, qrPlatform = "", message = "正在申请登录二维码…")
+            try {
+                val qr = accountApi.start(platform)
+                _accountUi.value = _accountUi.value.copy(qr = qr, qrPlatform = platform, selectedPlatform = platform, message = qr.hint)
+                while (System.currentTimeMillis() < qr.expiresAt) {
+                    delay(2500)
+                    val result = try {
+                        accountApi.poll(platform, qr.id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        _accountUi.value = _accountUi.value.copy(message = e.message ?: "正在重试登录状态…")
+                        continue
+                    }
+                    when (result.status) {
+                        "connected" -> {
+                            val catalog = accountApi.playlists(platform).playlists
+                            val profile = result.profile
+                            _accountUi.value = _accountUi.value.copy(
+                                platforms = _accountUi.value.platforms.map { item ->
+                                    if (item.id == platform) item.copy(profile = profile, catalog = catalog) else item
+                                },
+                                selectedPlatform = platform,
+                                selectedPlaylistIds = catalog.map { it.id }.toSet(),
+                                qr = null, qrPlatform = "",
+                                message = "已连接" + (profile?.name?.let { "：$it" } ?: "") + "，读取到 "+ catalog.size + " 张歌单"
+                            )
+                            return@launch
+                        }
+                        "expired" -> {
+                            _accountUi.value = _accountUi.value.copy(qr = null, qrPlatform = "", message = "二维码已失效，请重新发起登录")
+                            return@launch
+                        }
+                        "scanned" -> _accountUi.value = _accountUi.value.copy(message = "已扫码，请在平台 App 中确认登录")
+                        else -> Unit
+                    }
+                }
+                runCatching { accountApi.cancel(platform, qr.id) }
+                _accountUi.value = _accountUi.value.copy(qr = null, qrPlatform = "", message = "二维码已过期，请重新发起登录")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _accountUi.value = _accountUi.value.copy(qr = null, qrPlatform = "", message = e.message ?: "平台登录失败，请重试")
+            }
+        }
+    }
+
+    fun cancelPlatformLogin() {
+        val platform = _accountUi.value.qrPlatform
+        val qr = _accountUi.value.qr
+        accountLoginJob?.cancel()
+        accountLoginJob = null
+        _accountUi.value = _accountUi.value.copy(qr = null, qrPlatform = "", message = "已取消登录")
+        if (platform.isNotBlank() && qr != null) viewModelScope.launch {
+            runCatching { accountApi.cancel(platform, qr.id) }
+        }
+    }
+
+    fun refreshPlatformCatalog(platform: String) {
+        if (_accountUi.value.syncing) return
+        viewModelScope.launch {
+            _accountUi.value = _accountUi.value.copy(loading = true, message = "正在读取平台歌单…")
+            try {
+                val catalog = accountApi.playlists(platform).playlists
+                _accountUi.value = _accountUi.value.copy(
+                    platforms = _accountUi.value.platforms.map { if (it.id == platform) it.copy(catalog = catalog) else it },
+                    loading = false, selectedPlaylistIds = catalog.map { it.id }.toSet(), message = "已读取 "+catalog.size+" 张歌单"
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _accountUi.value = _accountUi.value.copy(loading = false, message = e.message ?: "读取歌单失败")
+            }
+        }
+    }
+
+    fun toggleAccountPlaylist(id: String, checked: Boolean) {
+        val selected = _accountUi.value.selectedPlaylistIds.toMutableSet()
+        if (checked) selected.add(id) else selected.remove(id)
+        _accountUi.value = _accountUi.value.copy(selectedPlaylistIds = selected)
+    }
+
+    fun selectAllAccountPlaylists(checked: Boolean) {
+        val platform = _accountUi.value.platforms.firstOrNull { it.id == _accountUi.value.selectedPlatform } ?: return
+        _accountUi.value = _accountUi.value.copy(
+            selectedPlaylistIds = if (checked) platform.catalog.map { it.id }.toSet() else emptySet()
+        )
+    }
+
+    fun logoutPlatformAccount(platform: String) {
+        viewModelScope.launch {
+            try {
+                accountApi.logout(platform)
+                _accountUi.value = _accountUi.value.copy(
+                    platforms = _accountUi.value.platforms.map { if (it.id == platform) it.copy(profile = null, catalog = emptyList()) else it },
+                    selectedPlaylistIds = if (platform == _accountUi.value.selectedPlatform) emptySet() else _accountUi.value.selectedPlaylistIds,
+                    message = "已退出平台账号，已保存的本地歌单不受影响"
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _accountUi.value = _accountUi.value.copy(message = e.message ?: "退出平台账号失败")
+            }
+        }
+    }
+
+    fun syncAccountPlaylists(platform: String) {
+        val ids = _accountUi.value.selectedPlaylistIds.toList()
+        if (ids.isEmpty() || _accountUi.value.syncing) return
+        accountSyncJob?.cancel()
+        accountSyncJob = viewModelScope.launch {
+            _accountUi.value = _accountUi.value.copy(syncing = true, message = "正在启动歌单同步…")
+            try {
+                watchAccountJob(accountApi.sync(platform, ids).job)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _accountUi.value = _accountUi.value.copy(syncing = false, message = e.message ?: "歌单同步失败")
+            }
+        }
+    }
+
+    fun cancelAccountSync() {
+        if (!_accountUi.value.syncing) return
+        viewModelScope.launch {
+            runCatching { accountApi.cancelJob() }
+            _accountUi.value = _accountUi.value.copy(message = "正在取消同步…")
+        }
+    }
+
+    private suspend fun watchAccountJob(initial: AccountJob?) {
+        var job = initial
+        while (job?.status == "running") {
+            _accountUi.value = _accountUi.value.copy(job = job, syncing = true,
+                message = "同步中 " + job.completed + "/" + job.total + " · " + job.current.ifBlank { "正在读取歌单" })
+            delay(1500)
+            job = accountApi.job().job
+        }
+        val result = accountApi.jobResult()
+        val imported = if (result.playlists.isNotEmpty()) withContext(Dispatchers.IO) {
+            _playlists.value = store.upsertAll(result.playlists)
+            result.playlists.size
+        } else 0
+        val finished = result.job ?: job
+        val message = when (finished?.status) {
+            "completed" -> "同步完成，已更新 " + imported + " 张歌单"
+            "partial" -> "部分歌单同步失败，已更新 " + imported + " 张；" + (finished.errors.firstOrNull()?.error ?: "请检查失败详情")
+            "cancelled" -> "同步已取消，已保存已完成的歌单"
+            "interrupted" -> finished.error.ifBlank { "服务重启中断了同步，已完成的歌单已保留" }
+            "failed" -> finished.error.ifBlank { "同步失败，旧歌单内容已保留" }
+            else -> if (imported > 0) "已更新 " + imported + " 张歌单" else "没有可保存的同步结果"
+        }
+        _accountUi.value = _accountUi.value.copy(job = finished, syncing = false, message = message)
+    }
 
     fun deletePlaylist(key: String) {
         viewModelScope.launch {

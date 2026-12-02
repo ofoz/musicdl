@@ -106,6 +106,71 @@ data class SyncGetResponse(
     val error: String? = null
 )
 
+/** 平台账号目录只含展示信息，不包含平台登录凭据。 */
+@Serializable
+data class AccountProfile(val id: String = "", val name: String = "")
+
+@Serializable
+data class AccountPlaylist(
+    val id: String = "",
+    val name: String = "",
+    val kind: String = "",
+    val count: Int? = null,
+    @kotlinx.serialization.SerialName("cover_url") val coverUrl: String = ""
+)
+
+@Serializable
+data class AccountPlatform(
+    val id: String = "",
+    val label: String = "",
+    val profile: AccountProfile? = null,
+    val catalog: List<AccountPlaylist> = emptyList()
+)
+
+@Serializable
+data class AccountOverview(
+    val platforms: List<AccountPlatform> = emptyList(),
+    val job: AccountJob? = null
+)
+
+@Serializable
+data class AccountQr(
+    val id: String = "",
+    val image: String = "",
+    @kotlinx.serialization.SerialName("expires_at") val expiresAt: Long = 0,
+    @kotlinx.serialization.SerialName("app_authorize_url") val appAuthorizeUrl: String? = null,
+    val hint: String = ""
+)
+
+@Serializable
+data class AccountPoll(val status: String = "", val profile: AccountProfile? = null)
+
+@Serializable
+data class AccountCatalog(val playlists: List<AccountPlaylist> = emptyList())
+
+@Serializable
+data class AccountJob(
+    val id: String = "",
+    val platform: String = "",
+    val status: String = "",
+    val total: Int = 0,
+    val completed: Int = 0,
+    val current: String = "",
+    val tracks: Int = 0,
+    val error: String = "",
+    val errors: List<AccountJobError> = emptyList(),
+    val keys: List<String> = emptyList()
+)
+
+@Serializable
+data class AccountJobError(val name: String = "", val error: String = "")
+
+@Serializable
+data class AccountJobResult(val job: AccountJob? = null, val playlists: List<Playlist> = emptyList())
+
+@Serializable
+data class AccountErrorResponse(val error: String = "")
+
 val AppJson = Json {
     ignoreUnknownKeys = true
     isLenient = true

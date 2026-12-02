@@ -4,10 +4,15 @@ const { build, mobile, embedded } = require('../musicdl/web/static/account-hando
 
 test('汽水使用二维码中的同次抖音授权链接', () => {
   const target = 'aweme://authorizedy?certification_scope=&client_key=aw4bbxfujo741d09&not_skip_confirm=true&openid=&optional_scope_check=&optional_scope_uncheck=&qr_source_aid=0&scopes=user_info%2Cluna.openapi.platform.interaction%2Cluna.openapi.platform.me_tab%2Cluna.commerce.openapi_platform.vip_info&source=pc_auth&token=qr-token-123&user_ticket=';
-  const launch = build('qishui', { app_authorize_url: target }, 'qqmusic', 'Android 10');
-  assert.equal(launch.url, target);
-  assert.equal(launch.direct, true);
-  assert.match(launch.label, /抖音/);
+  const android = build('qishui', { app_authorize_url: target }, 'qqmusic', 'Android 10');
+  assert.ok(android.url.startsWith('intent://authorizedy?'));
+  assert.match(android.url, /#Intent;scheme=aweme;package=com.ss.android.ugc.aweme;end$/);
+  assert.equal(android.direct, true);
+  const iphone = build('qishui', { app_authorize_url: target }, 'qqmusic', 'iPhone');
+  assert.equal(iphone.url, 'https://www.douyin.com/');
+  assert.equal(iphone.direct, false);
+  assert.match(iphone.label, /相册扫码/);
+  assert.match(iphone.hint, /保存二维码/);
   const invalid = [
     'https://evil.test/?token=bad',
     target.replace('authorizedy', 'evil'),
@@ -80,7 +85,11 @@ test('网易云打开 App 的入口明确要求相册扫码，不伪装成直接
   assert.match(launch.hint, /相册/);
   assert.equal(mobile('Mozilla Android 10'), true);
   assert.equal(mobile('Mozilla iPhone'), true);
+  assert.equal(mobile('Mozilla iPad'), true);
+  assert.equal(mobile('Mozilla Macintosh', { platform: 'MacIntel', maxTouchPoints: 5 }), true);
+  assert.equal(mobile('Mozilla Android WebView; wv'), true);
   assert.equal(mobile('Mozilla Linux x86_64'), false);
+  assert.equal(mobile('Mozilla Windows NT 10.0'), false);
   assert.equal(embedded('Mozilla MicroMessenger/8.0'), true);
   assert.equal(embedded('Mozilla QQ/8.0'), true);
   assert.equal(embedded('Mozilla Chrome/130'), false);

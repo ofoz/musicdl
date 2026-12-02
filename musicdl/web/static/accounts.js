@@ -30,6 +30,15 @@
   function element(tag, text, cls = '') {
     const node = document.createElement(tag); node.textContent = text; node.className = cls; return node;
   }
+  function imageFile(dataUrl, name) {
+    const match = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+=*)$/.exec(dataUrl || '');
+    if (!match || typeof File !== 'function' || typeof atob !== 'function') return null;
+    try {
+      const binary = atob(match[2]), bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return new File([bytes], name, { type: match[1] });
+    } catch (_) { return null; }
+  }
   function button(text, action) {
     const node = element('button', text, 'soft-action rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50');
     node.type = 'button';
@@ -81,7 +90,9 @@
     img.className = 'mx-auto max-w-full h-auto rounded-xl bg-white p-2';
     const hint = element('p', qr.hint, 'text-xs text-center mt-2');
     view.qr.replaceChildren(img, hint, button('取消扫码', async () => { await cancelQr(view); message('已取消本次登录，请重新连接后再试'); }));
-    const launch = handoff?.build(view.id, qr, view.channel?.value || 'qqmusic', navigator.userAgent);
+    const launch = handoff?.mobile(navigator.userAgent, navigator)
+      ? handoff.build(view.id, qr, view.channel?.value || 'qqmusic', navigator.userAgent)
+      : null;
     if (launch) {
       const actions = element('div', '', 'flex flex-wrap justify-center items-center gap-2');
       const open = element('a', launch.label, 'soft-action rounded-xl px-3 py-2 text-xs font-semibold');
@@ -91,21 +102,44 @@
           event.preventDefault(); void cancelQr(view).catch(error => message(error.message, true));
           message('登录请求已过期，请重新连接', true); return;
         }
-        message('请在 App 中完成确认，再返回此网页；网页会继续查询登录结果。');
+        message(launch.direct ? '请在 App 中完成确认，再返回此网页；网页会继续查询登录结果。' : launch.hint);
       };
-      const save = element('a', '保存二维码', 'soft-action rounded-xl px-3 py-2 text-xs font-semibold');
-      save.href = qr.image; save.download = `soundflow-${view.id}-login.png`; save.referrerPolicy = 'no-referrer';
+      const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+      const save = element('a', ios ? '存到相册' : '保存二维码', 'soft-action rounded-xl px-3 py-2 text-xs font-semibold');
+      if (!ios) { save.href = qr.image; save.download = `soundflow-${view.id}-login.png`; save.referrerPolicy = 'no-referrer'; }
       save.onclick = event => {
         if (view.epoch !== epoch || !view.qrId || Date.now() > qr.expires_at) { event.preventDefault(); message('二维码已过期，请重新连接', true); return; }
-        message('若浏览器没有保存到相册，请长按二维码保存图片或截屏，然后在 App 的扫一扫中选择相册。');
+        if (ios) {
+          event.preventDefault();
+          const file = imageFile(qr.image, `soundflow-${view.id}-login.png`);
+          if (file && typeof navigator.canShare === 'function' && typeof navigator.share === 'function') {
+            try {
+              if (navigator.canShare({ files: [file] })) {
+                const result = navigator.share({ files: [file], title: `${view.label}登录二维码` });
+                message('请在系统分享菜单中选择“存储图像”或“存储到照片”。');
+                Promise.resolve(result).then(() => message('分享菜单已关闭；确认二维码已存入照片后，再到 App 扫一扫中从相册选择。')).catch(error => {
+                  if (error?.name === 'AbortError') message('分享已取消。可再次点击，或打开二维码大图后长按存储到照片。');
+                  else message('系统分享未完成；请长按页面中的二维码图片，并选择存储到照片。', true);
+                });
+                return;
+              }
+            } catch (_) { /* 不支持系统分享时打开图片，允许长按保存 */ }
+          }
+          message('当前浏览器无法调出系统分享菜单；请长按页面中的二维码图片，选择“存储到照片”，再到抖音扫一扫中从相册选择。');
+          return;
+        }
+        message('若浏览器没有保存到相册，请长按二维码图片，选择存储到照片，再在 App 的扫一扫中选择相册。');
       };
-      actions.append(open, save);
-      view.qr.prepend(actions, element('p', launch.hint, 'text-xs text-slate-500'));
+      if (launch.direct) actions.append(open, save);
+      else actions.append(save, open);
+      view.qr.prepend(actions, ...(ios ? [element('p', 'iPhone 点击“存到相册”后，在系统分享菜单选择“存储图像”；若未弹出分享菜单，请长按页面中的二维码图片并存入照片。', 'text-xs text-slate-500')] : []), element('p', launch.hint, 'text-xs text-slate-500'));
       if (handoff.embedded(navigator.userAgent)) view.qr.prepend(element('p', '微信或 QQ 内可能拦截 App 跳转；请从右上角菜单选择在系统浏览器中打开。', 'text-xs text-amber-600'));
       if (appLogin) open.focus();
     } else if (appLogin) view.qr.prepend(element('p', '当前登录方式未提供 App 直接授权入口，请使用对应 App 扫码；可截屏后尝试从相册识别。', 'text-xs text-slate-500'));
     message(view.id === 'qishui' ? '请用抖音扫码并确认汽水授权，二维码约五分钟内有效' : '请在官方 App 中确认授权，二维码约三分钟内有效');
-    if (appLogin && launch) message('登录请求已准备好，请点击上方按钮打开 App；完成确认后返回此网页。');
+    if (appLogin && launch) message(launch.direct
+      ? '登录请求已准备好，请点击上方按钮打开 App；完成确认后返回此网页。'
+      : '登录请求已准备好，请先保存二维码，再打开抖音从相册扫码；完成确认后返回此网页。');
     let polling = false;
     const poll = async () => {
       if (view.epoch !== epoch || !view.qrId || polling) return;
@@ -220,9 +254,9 @@
       view.channel.setAttribute('aria-label', 'QQ 登录方式'); actions.append(view.channel);
       view.channel.onchange = () => { void cancelQr(view).catch(error => message(error.message, true)); };
     }
-    if (handoff && ['netease', 'qq', 'kugou', 'qishui'].includes(data.id)) {
+    if (handoff?.mobile(navigator.userAgent, navigator) && ['netease', 'qq', 'kugou', 'qishui'].includes(data.id)) {
       const app = button('手机 App 登录', () => startQr(view, true));
-      if (handoff.mobile(navigator.userAgent)) actions.prepend(app); else actions.append(app);
+      actions.prepend(app);
     }
     actions.append(button('扫码连接', () => startQr(view)), button('读取目录', () => readCatalog(view)), button('刷新已同步', () => refresh(view)), button('退出账号', async () => {
       await cancelQr(view); await api(`${view.id}/logout`, {});

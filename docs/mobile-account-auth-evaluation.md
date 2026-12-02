@@ -1,5 +1,7 @@
 # 手机网页同机授权验证
 
+手机与平板网页显示「手机 App 登录」；电脑网页只提供二维码登录。Android 原生客户端另有平台账号同步入口，本文记录的是网页在 Android 手机/平板或 iPhone/iPad 浏览器中的同机授权流程。
+
 日期：2026-12-01。范围：网易云音乐、QQ 音乐；先验证入口，不修改现有登录协议及用户账号状态。
 
 ## 结论
@@ -70,6 +72,12 @@ QQ 音乐已由用户在自己的手机上验证 App 授权登录成功。此结
 
 汽水上游二维码接口返回的 PNG 中包含 `aweme://authorizedy` 链接。项目只解码当前二维码，严格校验固定抖音协议、主机 `authorizedy`、固定 `client_key`、`source=pc_auth`、`not_skip_confirm=true`、`qr_source_aid=0`、汽水所需授权范围，以及本次二维码的临时 `token`。校验失败时不生成 App 按钮，继续保留普通扫码流程。
 
-手机页面新增「打开抖音授权汽水音乐（试用）」。该入口直接使用二维码中的同次授权链接，不创建第二个登录请求；用户在抖音确认后返回原网页，原汽水轮询会话继续处理并在 `connected` 后读取目录。保存二维码和相册识别说明仍保留，取消、切换、过期及回前台防重入规则与其他平台一致。
+Android 使用 Intent 将同一二维码的 `aweme://authorizedy` 链接交给抖音，入口标记为试用，仍需 Android 真机确认；确认后回原网页继续原轮询会话。iPhone 通过 `https://www.douyin.com/` Universal Link 尝试打开抖音 App，并明确提示先保存二维码，再在抖音扫一扫中从相册识别并确认。该域名的 Apple App Site Association 将根路径关联到抖音 iOS App；网页仍不能直接传递这次 `aweme://authorizedy` 授权请求，因此 iPhone 这条是相册扫码辅助流程，不是一键直达授权。两端均保留二维码，取消、切换、过期及回前台防重入规则不变。来源：<https://www.douyin.com/.well-known/apple-app-site-association>（2026-12-02 核查）。
 
-已覆盖二维码解码、恶意或非汽水链接拒绝、同次授权链接和 UI 回前台读取目录测试。实际抖音 App 内确认及完整歌单同步仍待用户手机验收。
+已覆盖二维码解码、恶意或非汽水链接拒绝、Android Intent 链接、iPhone 相册扫码提示和 UI 回前台读取目录测试。实际 Android App 内确认及两端完整歌单同步仍待用户手机验收。
+
+## Android 原生客户端
+
+原生账号面板复用 `/api/accounts` 会话、二维码轮询、歌单目录及同步任务接口，支持网易云、QQ 音乐、酷狗和汽水。登录后自动读取目录，默认勾选当前平台目录中的歌单，用户可调整选择并查看同步进度；平台歌单按来源键写入本机。本站设备会话由 Android Keystore 加密保存。原生端 QQ、酷狗和汽水链接经过平台来源及参数校验后再交给 Android Intent；打开 App 不代表登录成功，仍以原二维码会话返回 `connected` 并成功读取目录为准。
+
+本机未安装完整 Android SDK，APK 构建和 Kotlin 编译由仓库 GitHub Actions 负责；实际 App 唤起、扫码和完整歌单同步仍需真机验收。

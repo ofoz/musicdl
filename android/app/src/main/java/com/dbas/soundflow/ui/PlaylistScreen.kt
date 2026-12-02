@@ -1,5 +1,10 @@
 package com.dbas.soundflow.ui
 
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import org.json.JSONObject
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
@@ -26,6 +31,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +48,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +58,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.Tab
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -67,6 +79,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.asImageBitmap
 import com.dbas.soundflow.AppViewModel
 import com.dbas.soundflow.data.Playlist
 
@@ -95,6 +108,7 @@ fun PlaylistScreen(vm: AppViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { SectionTitle("导入歌单") }
+        item { PlatformAccountCard(vm) }
         item { SyncImportCard(vm) }
         item { ImportCard(vm, link, { link = it }) }
 
@@ -182,6 +196,193 @@ fun PlaylistScreen(vm: AppViewModel) {
             )
         }
     }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun PlatformAccountCard(vm: AppViewModel) {
+    val state by vm.accountUi.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { vm.loadPlatformAccounts() }
+    val selectedIndex = state.platforms.indexOfFirst { it.id == state.selectedPlatform }.coerceAtLeast(0)
+    val platform = state.platforms.getOrNull(selectedIndex)
+    val qr = state.qr
+    val bitmap = remember(qr?.image) {
+        val image = qr?.image ?: return@remember null
+        runCatching {
+            val encoded = image.substringAfter("base64,", image)
+            val bytes = Base64.decode(encoded, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        }.getOrNull()
+    }
+
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .35f)),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("平台账号同步", style = MaterialTheme.typography.titleMedium)
+                    Text("登录后选择自建、收藏和喜欢的歌单同步到本机", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                androidx.compose.material3.IconButton(onClick = { vm.loadPlatformAccounts(force = true) }, enabled = !state.loading) {
+                    Icon(Icons.Rounded.Sync, contentDescription = "刷新平台状态")
+                }
+            }
+            when {
+                state.loading && !state.loaded -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp)); Text("正在连接账号服务…", style = MaterialTheme.typography.bodySmall)
+                }
+                !state.loaded -> Text(state.message ?: "账号服务暂时不可用", color = MaterialTheme.colorScheme.error)
+                else -> {
+                    ScrollableTabRow(selectedTabIndex = selectedIndex, edgePadding = 0.dp) {
+                        state.platforms.forEachIndexed { index, item ->
+                            Tab(selected = index == selectedIndex, onClick = { vm.selectAccountPlatform(item.id) },
+                                text = { Text(platformShortName(item.id, item.label), maxLines = 1) })
+                        }
+                    }
+                    platform?.let { current ->
+                        if (current.profile == null) {
+                            Text("尚未连接${current.label}账号", style = MaterialTheme.typography.bodyMedium)
+                            OutlinedButton(onClick = { vm.connectPlatformAccount(current.id) }, enabled = !state.loading && !state.syncing,
+                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                                Text("扫码登录 ${platformShortName(current.id, current.label)}")
+                            }
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("已连接：${current.profile.name}", modifier = Modifier.weight(1f), maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                androidx.compose.material3.TextButton(onClick = { vm.refreshPlatformCatalog(current.id) }, enabled = !state.syncing) { Text("刷新") }
+                                androidx.compose.material3.TextButton(onClick = { vm.logoutPlatformAccount(current.id) }, enabled = !state.syncing) { Text("退出") }
+                            }
+                        }
+                        if (qr != null && state.qrPlatform == current.id) {
+                            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (bitmap != null) Image(bitmap.asImageBitmap(), "${current.label}登录二维码", Modifier.size(220.dp))
+                                else Text("二维码暂时无法显示，请重新申请", color = MaterialTheme.colorScheme.error)
+                                Text(qr.hint, style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    nativeAuthorizationIntent(current.id, qr.appAuthorizeUrl)?.let { intent ->
+                                        OutlinedButton(onClick = {
+                                            runCatching { context.startActivity(intent) }.onFailure {
+                                                android.widget.Toast.makeText(context, "无法打开平台 App，请确认已安装对应应用后重试", android.widget.Toast.LENGTH_LONG).show()
+                                            }
+                                        }, shape = RoundedCornerShape(12.dp)) {
+                                            Text(nativeAuthorizationLabel(current.id))
+                                        }
+                                    }
+                                    androidx.compose.material3.TextButton(onClick = { vm.cancelPlatformLogin() }) { Text("取消登录") }
+                                }
+                                if (current.id == "netease") Text("网易云二维码需由另一台设备扫码，或使用官方 App 扫描屏幕二维码。",
+                                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (current.profile != null && current.catalog.isNotEmpty()) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                androidx.compose.material3.TextButton(onClick = { vm.selectAllAccountPlaylists(true) }, enabled = !state.syncing) { Text("全选") }
+                                androidx.compose.material3.TextButton(onClick = { vm.selectAllAccountPlaylists(false) }, enabled = !state.syncing) { Text("清空") }
+                                Spacer(Modifier.weight(1f))
+                                Text("已选 ${state.selectedPlaylistIds.size}/${current.catalog.size}", style = MaterialTheme.typography.labelSmall)
+                            }
+                            Column(Modifier.height(220.dp).verticalScroll(rememberScrollState())) {
+                                listOf("liked" to "我喜欢", "owned" to "自建", "collected" to "收藏").forEach { (kind, label) ->
+                                    val entries = current.catalog.filter { it.kind == kind }
+                                    if (entries.isNotEmpty()) {
+                                        Text("${label} · ${entries.size}", style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 8.dp, top = 6.dp))
+                                        entries.forEach { playlist ->
+                                            Row(Modifier.fillMaxWidth().clickable(enabled = !state.syncing) {
+                                                vm.toggleAccountPlaylist(playlist.id, playlist.id !in state.selectedPlaylistIds)
+                                            }, verticalAlignment = Alignment.CenterVertically) {
+                                                Checkbox(playlist.id in state.selectedPlaylistIds,
+                                                    onCheckedChange = { vm.toggleAccountPlaylist(playlist.id, it) }, enabled = !state.syncing)
+                                                Text(playlist.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                                    style = MaterialTheme.typography.bodySmall)
+                                                playlist.count?.let { Text("${it} 首", style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            OutlinedButton(onClick = { vm.syncAccountPlaylists(current.id) },
+                                enabled = !state.syncing && state.selectedPlaylistIds.isNotEmpty(),
+                                modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                                if (state.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(8.dp)); Text(if (state.syncing) "正在同步…" else "同步所选歌单")
+                            }
+                        }
+                    }
+                    if (state.syncing) androidx.compose.material3.TextButton(onClick = { vm.cancelAccountSync() }, modifier = Modifier.align(Alignment.End)) { Text("取消同步") }
+                }
+            }
+            state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                color = if (it.contains("失败") || it.contains("过期")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) }
+        }
+    }
+}
+
+private fun platformShortName(id: String, label: String) = when (id) {
+    "netease" -> "网易云"
+    "qq" -> "QQ音乐"
+    "kugou" -> "酷狗"
+    "qishui" -> "汽水"
+    else -> label
+}
+
+private fun nativeAuthorizationLabel(platform: String) = when (platform) {
+    "qq" -> "打开 QQ 音乐确认"
+    "kugou" -> "打开酷狗确认"
+    "qishui" -> "打开抖音确认汽水授权"
+    else -> "打开平台 App"
+}
+
+private fun nativeAuthorizationIntent(platform: String, value: String?): Intent? {
+    if (value.isNullOrBlank()) return null
+    return runCatching {
+        val uri = Uri.parse(value)
+        val target = when (platform) {
+            "qq" -> {
+                require(uri.scheme == "https" && uri.host == "y.qq.com" && uri.path == "/m/client/qr_code_login/authorize.html")
+                require(!uri.getQueryParameter("qrcode_id").isNullOrBlank() && uri.queryParameterNames == setOf("qrcode_id"))
+                "qqmusic://qq.com/ui/openUrl?p=" + Uri.encode(JSONObject().put("url", value).put("_from_outside", "1").toString())
+            }
+            "kugou" -> {
+                require(uri.scheme == "https" && uri.host == "h5.kugou.com" && uri.path == "/apps/loginQRCode/html/index.html")
+                require(!uri.getQueryParameter("qrcode").isNullOrBlank() && uri.queryParameterNames == setOf("qrcode"))
+                val payload = JSONObject().put("cmd", "303")
+                    .put("jsonStr", JSONObject().put("url", value).put("title", "扫码结果"))
+                    .put("type", 9).put("action", 0).toString()
+                "kugou://start.weixin?" + Uri.encode(payload)
+            }
+            "qishui" -> {
+                require(value.length <= 4096)
+                require(uri.scheme == "aweme" && uri.encodedAuthority == "authorizedy" && uri.path.isNullOrEmpty() && uri.encodedFragment == null)
+                val expected = setOf(
+                    "certification_scope", "client_key", "not_skip_confirm", "openid",
+                    "optional_scope_check", "optional_scope_uncheck", "qr_source_aid",
+                    "scopes", "source", "token", "user_ticket"
+                )
+                val pairs = uri.encodedQuery.orEmpty().split('&')
+                val names = pairs.map { Uri.decode(it.substringBefore('=')) }
+                require(pairs.size == expected.size && names.toSet() == expected)
+                require(uri.getQueryParameter("client_key") == "aw4bbxfujo741d09")
+                require(uri.getQueryParameter("source") == "pc_auth")
+                require(uri.getQueryParameter("not_skip_confirm") == "true" && uri.getQueryParameter("qr_source_aid") == "0")
+                require(uri.getQueryParameter("scopes") == "user_info,luna.openapi.platform.interaction,luna.openapi.platform.me_tab,luna.commerce.openapi_platform.vip_info")
+                val token = uri.getQueryParameter("token")
+                require(!token.isNullOrBlank() && token.length <= 512 && token.none { it.isWhitespace() || it.code < 0x20 })
+                require(listOf("certification_scope", "openid", "optional_scope_check", "optional_scope_uncheck", "user_ticket").all { uri.getQueryParameter(it) == "" })
+                "intent://authorizedy?${uri.encodedQuery}#Intent;scheme=aweme;package=com.ss.android.ugc.aweme;end"
+            }
+            else -> return null
+        }
+        if (target.startsWith("intent://")) Intent.parseUri(target, Intent.URI_INTENT_SCHEME)
+        else Intent(Intent.ACTION_VIEW, Uri.parse(target))
+    }.getOrNull()
 }
 
 @Composable
