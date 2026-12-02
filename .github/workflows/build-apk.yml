@@ -40,7 +40,9 @@ jobs:
           python -m unittest discover -s tests -p test_accounts.py -v
           node --check musicdl/web/static/app.js
           node --check musicdl/web/static/accounts.js
+          node --check musicdl/web/static/account-handoff.js
           node --test tests/test_playlist_backup.cjs
+          node --test tests/test_account_handoff.cjs tests/test_account_login_ui.cjs
 
       - name: Test account protocol gateway
         working-directory: musicdl/web/account_gateway

@@ -80,12 +80,13 @@ class Kugou {
     const generation = this.generation;
     const data = (await this.call('login_qr_key', {}, {})).body.data;
     const key = data?.qrcode || data?.key;
-    if (!key) incomplete();
+    if (typeof key !== 'string' || !key || key.length > 1024) incomplete();
     const image = (await this.call('login_qr_create', { key, qrimg: true }, {})).body.data?.base64;
     if (!image) incomplete();
     if (generation !== this.generation) throw new PublicError('扫码请求已取消，请重新连接', 409);
     this.pending = { id: crypto.randomUUID(), key, expires: Date.now() + 180000 };
-    return { id: this.pending.id, image, expires_at: this.pending.expires, hint: '请使用酷狗音乐 App（标准版）扫码并确认' };
+    const appAuthorizeUrl = `https://h5.kugou.com/apps/loginQRCode/html/index.html?qrcode=${encodeURIComponent(key)}`;
+    return { id: this.pending.id, image, expires_at: this.pending.expires, app_authorize_url: appAuthorizeUrl, hint: '请使用酷狗音乐 App（标准版）扫码并确认' };
   }
   async poll(id) {
     const pending = this.pending;

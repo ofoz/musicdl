@@ -3,6 +3,31 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { Kugou, Qishui, kugouTrack, qishuiTrack } = require('../providers2.cjs');
 const reply = data => ({ status: 200, body: { status: 1, data } });
+
+test('酷狗二维码和授权页共享临时键，换码撤销旧会话', async () => {
+  let sequence = 0;
+  const created = [], checked = [];
+  const provider = new Kugou({}, () => {}, { api: {
+    login_qr_key: async () => reply({ qrcode: 'key+&=?' + ++sequence }),
+    login_qr_create: async ({ key }) => { created.push(key); return reply({ base64: 'data:image/png;base64,abc' }); },
+    login_qr_check: async ({ key }) => { checked.push(key); return reply({ status: 1 }); },
+  } });
+  const first = await provider.start();
+  assert.equal(new URL(first.app_authorize_url).searchParams.get('qrcode'), created[0]);
+  assert.equal((await provider.poll(first.id)).status, 'waiting');
+  assert.deepEqual(checked, created);
+  const second = await provider.start();
+  assert.notEqual(second.id, first.id);
+  assert.notEqual(second.app_authorize_url, first.app_authorize_url);
+  assert.equal((await provider.poll(first.id)).status, 'expired');
+  await provider.cancel(second.id);
+  assert.equal((await provider.poll(second.id)).status, 'expired');
+  for (const key of [true, 123, {}, 'a'.repeat(1025)]) {
+    provider.api.login_qr_key = async () => reply({ qrcode: key });
+    await assert.rejects(provider.start(), /不完整/);
+    assert.equal(provider.pending, null);
+  }
+});
 const kgState = () => ({ credential: { userid: '42', token: 'PRIVATE' }, profile: { id: '42', name: '测试用户' } });
 const qsState = () => ({ session: { userId: '42', user: { id: '42', nickname: '测试用户' } }, profile: { id: '42', name: '测试用户' } });
 function qishui(state = qsState(), platform = async () => {}, authFactory) {

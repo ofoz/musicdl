@@ -188,7 +188,11 @@ class QQ {
     this.pending = { id: crypto.randomUUID(), key, expires: Date.now() + 180000 };
     const pending = this.pending, image = await this.service.createQr(key);
     if (this.pending !== pending) { this.service.cancelSession(key); throw new PublicError('扫码请求已取消，请重新连接', 409); }
-    return { id: pending.id, image, expires_at: pending.expires, hint: channel === 'wechat' ? '请使用微信扫码并确认' : channel === 'qq' ? '请使用 QQ 扫码并确认' : '请使用 QQ 音乐 App 扫码并确认' };
+    // 仅 qqmusic 通道使用 QQ 音乐官方确认页；不能混用 QQ/微信的二维码标识。
+    const qrId = channel === 'qqmusic' && this.service.qrSessionStore?.get(key)?.qrcodeId;
+    const appAuthorizeUrl = typeof qrId === 'string' && qrId.length > 0 && qrId.length <= 1024
+      ? `https://y.qq.com/m/client/qr_code_login/authorize.html?qrcode_id=${encodeURIComponent(qrId)}` : null;
+    return { id: pending.id, image, expires_at: pending.expires, app_authorize_url: appAuthorizeUrl, hint: channel === 'wechat' ? '请使用微信扫码并确认' : channel === 'qq' ? '请使用 QQ 扫码并确认' : '请使用 QQ 音乐 App 扫码并确认' };
   }
   async poll(id) {
     const p = this.pending;

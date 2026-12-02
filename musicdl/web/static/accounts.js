@@ -6,6 +6,7 @@
   const notice = document.getElementById('accountSyncNotice');
   const progress = document.getElementById('accountSyncProgress');
   const kinds = { owned: '自建', collected: '收藏', liked: '我喜欢' };
+  const handoff = window.SoundFlowAccountHandoff;
   let csrf = '', initialized = false, initializing = false, jobTimer, appliedJob = '', activePlatform = '';
   try { appliedJob = localStorage.getItem('soundflow_account_applied_job') || ''; } catch (_) { /* 存储不可用时会在保存结果时报错 */ }
   const views = new Map();
@@ -41,6 +42,7 @@
   }
   async function cancelQr(view) {
     view.epoch++; clearTimeout(view.timer);
+    view.poll = null;
     const id = view.qrId;
     view.qrId = null; view.qr.replaceChildren();
     if (id) await api(`${view.id}/cancel`, { id });
@@ -65,7 +67,7 @@
     catalog(view, (await api(`${view.id}/playlists`, {})).playlists);
     message(`${view.label}已读取 ${view.catalog.length} 张歌单，可全选或勾选同步`);
   }
-  async function startQr(view) {
+  async function startQr(view, appLogin = false) {
     await cancelQr(view);
     const epoch = view.epoch;
     message('正在申请二维码…');
@@ -78,24 +80,53 @@
     img.src = qr.image; img.alt = `${view.label}登录二维码`; img.width = qrSize; img.height = qrSize;
     img.className = 'mx-auto max-w-full h-auto rounded-xl bg-white p-2';
     const hint = element('p', qr.hint, 'text-xs text-center mt-2');
-    view.qr.replaceChildren(img, hint, button('取消扫码', () => cancelQr(view)));
+    view.qr.replaceChildren(img, hint, button('取消扫码', async () => { await cancelQr(view); message('已取消本次登录，请重新连接后再试'); }));
+    const launch = handoff?.build(view.id, qr, view.channel?.value || 'qqmusic', navigator.userAgent);
+    if (launch) {
+      const actions = element('div', '', 'flex flex-wrap justify-center items-center gap-2');
+      const open = element('a', launch.label, 'soft-action rounded-xl px-3 py-2 text-xs font-semibold');
+      open.href = launch.url; open.rel = 'noreferrer';
+      open.onclick = event => {
+        if (view.epoch !== epoch || !view.qrId || Date.now() > qr.expires_at) {
+          event.preventDefault(); void cancelQr(view).catch(error => message(error.message, true));
+          message('登录请求已过期，请重新连接', true); return;
+        }
+        message('请在 App 中完成确认，再返回此网页；网页会继续查询登录结果。');
+      };
+      const save = element('a', '保存二维码', 'soft-action rounded-xl px-3 py-2 text-xs font-semibold');
+      save.href = qr.image; save.download = `soundflow-${view.id}-login.png`; save.referrerPolicy = 'no-referrer';
+      save.onclick = event => {
+        if (view.epoch !== epoch || !view.qrId || Date.now() > qr.expires_at) { event.preventDefault(); message('二维码已过期，请重新连接', true); return; }
+        message('若浏览器没有保存到相册，请长按二维码保存图片或截屏，然后在 App 的扫一扫中选择相册。');
+      };
+      actions.append(open, save);
+      view.qr.prepend(actions, element('p', launch.hint, 'text-xs text-slate-500'));
+      if (handoff.embedded(navigator.userAgent)) view.qr.prepend(element('p', '微信或 QQ 内可能拦截 App 跳转；请从右上角菜单选择在系统浏览器中打开。', 'text-xs text-amber-600'));
+      if (appLogin) open.focus();
+    } else if (appLogin) view.qr.prepend(element('p', '当前登录方式未提供 App 直接授权入口，请使用对应 App 扫码；可截屏后尝试从相册识别。', 'text-xs text-slate-500'));
     message(view.id === 'qishui' ? '请用抖音扫码并确认汽水授权，二维码约五分钟内有效' : '请在官方 App 中确认授权，二维码约三分钟内有效');
+    if (appLogin && launch) message('登录请求已准备好，请点击上方按钮打开 App；完成确认后返回此网页。');
+    let polling = false;
     const poll = async () => {
-      if (view.epoch !== epoch || !view.qrId) return;
+      if (view.epoch !== epoch || !view.qrId || polling) return;
+      clearTimeout(view.timer);
       if (Date.now() > qr.expires_at) { await cancelQr(view); message('二维码已过期，请重新连接'); return; }
+      polling = true;
       try {
         const result = await api(`${view.id}/poll`, { id: qr.id });
         if (view.epoch !== epoch) return;
         if (result.status === 'connected') {
-          view.qrId = null; view.qr.replaceChildren(); view.profile = result.profile;
+          view.qrId = null; view.poll = null; view.qr.replaceChildren(); view.profile = result.profile;
           view.identity.textContent = `已连接：${result.profile.name}`;
           await readCatalog(view); return;
         }
         if (result.status === 'expired') { await cancelQr(view); message('二维码已失效，请重新连接', true); return; }
         hint.textContent = result.status === 'scanned' ? '已扫码，请在官方 App 中确认' : qr.hint;
       } catch (error) { if (view.epoch !== epoch) return; message(error.message, true); }
+      finally { polling = false; }
       if (view.epoch === epoch && view.qrId) view.timer = setTimeout(poll, 3000);
     };
+    view.poll = poll;
     view.timer = setTimeout(poll, 2000);
   }
   async function sync(view, ids) {
@@ -187,6 +218,11 @@
         const option = element('option', label); option.value = value; view.channel.append(option);
       }
       view.channel.setAttribute('aria-label', 'QQ 登录方式'); actions.append(view.channel);
+      view.channel.onchange = () => { void cancelQr(view).catch(error => message(error.message, true)); };
+    }
+    if (handoff && ['netease', 'qq', 'kugou'].includes(data.id)) {
+      const app = button('手机 App 登录', () => startQr(view, true));
+      if (handoff.mobile(navigator.userAgent)) actions.prepend(app); else actions.append(app);
     }
     actions.append(button('扫码连接', () => startQr(view)), button('读取目录', () => readCatalog(view)), button('刷新已同步', () => refresh(view)), button('退出账号', async () => {
       await cancelQr(view); await api(`${view.id}/logout`, {});
@@ -225,6 +261,14 @@
       for (const view of views.values()) { try { await cancelQr(view); } catch (_) { /* 二维码仍会到期清理 */ } }
     }
   });
+  const resumeLogin = () => {
+    if (document.hidden || !panel.open || myPlaylistsModal.classList.contains('hidden')) return;
+    const view = views.get(activePlatform);
+    if (view?.poll) void view.poll().catch(error => message(error.message, true));
+  };
+  document.addEventListener('visibilitychange', resumeLogin);
+  window.addEventListener('focus', resumeLogin);
+  window.addEventListener('pageshow', resumeLogin);
   new MutationObserver(() => {
     if (myPlaylistsModal.classList.contains('hidden')) for (const view of views.values()) void cancelQr(view).catch(() => {});
   }).observe(myPlaylistsModal, { attributes: true, attributeFilter: ['class'] });

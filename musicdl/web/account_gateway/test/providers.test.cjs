@@ -151,6 +151,25 @@ test('QQ 私密自建歌单按目录读完整分页，空页不能视为成功',
   await assert.rejects(provider.tracks('123', 0), /不完整/);
 });
 
+test('QQ 授权页使用同次二维码标识，QQ 与微信通道不混用', async () => {
+  const records = new Map();
+  let sequence = 0;
+  const provider = new QQ({}, () => {}, { service: {
+    createSession: async channel => { const key = `session-${++sequence}`; records.set(key, { qrcodeId: channel === 'qqmusic' ? `qr-${sequence}` : 'must-not-use' }); return key; },
+    createQr: async () => 'data:image/png;base64,abc',
+    qrSessionStore: records, cancelSession: key => records.delete(key),
+  } });
+  const first = await provider.start();
+  assert.equal(new URL(first.app_authorize_url).searchParams.get('qrcode_id'), 'qr-1');
+  const second = await provider.start();
+  assert.equal(new URL(second.app_authorize_url).searchParams.get('qrcode_id'), 'qr-2');
+  assert.notEqual(first.id, second.id);
+  assert.equal(records.size, 1);
+  for (const channel of ['qq', 'wechat']) assert.equal((await provider.start(channel)).app_authorize_url, null);
+  await provider.cancel();
+  assert.equal(records.size, 0);
+});
+
 test('QQ 保留自建、收藏和喜欢关系并继续收藏分页', async () => {
   const provider = new QQ({}, () => {}, {
     service: { resolveSession: async () => ({ credential: { encryptUin: 'private' }, device: {} }) },
