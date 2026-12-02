@@ -42,6 +42,7 @@ jobs:
           node --check musicdl/web/static/accounts.js
           node --check musicdl/web/static/account-handoff.js
           node --test tests/test_playlist_backup.cjs
+          node --test tests/test_media_session.cjs
           node --test tests/test_account_handoff.cjs tests/test_account_login_ui.cjs
 
       - name: Test account protocol gateway

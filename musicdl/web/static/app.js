@@ -1807,7 +1807,110 @@ function updatePlayerCover(coverUrl) {
     fsBgBlur.style.backgroundImage = hasCover ? `url('${coverUrl}')` : 'none';
   }
   applyAmbientFromCover(hasCover ? coverUrl : '');
+  updateMediaSessionMetadata(state.currentTrack, hasCover ? coverUrl : '');
 }
+
+// ===== 系统媒体中心 / 锁屏元数据 =====
+// 浏览器内播放器的封面与系统媒体通知是两套状态，必须显式写入 Media Session。
+// 按当前页面来源生成封面绝对地址，兼容局域网和 HTTPS 部署。
+function toMediaSessionUrl(url) {
+  if (!url) return '';
+  try {
+    return new URL(url, window.location.href).href;
+  } catch (e) {
+    return '';
+  }
+}
+
+function mediaSessionArtwork(coverUrl) {
+  const src = toMediaSessionUrl(coverUrl);
+  // 不虚报源图尺寸，让系统按图片实际尺寸为锁屏和媒体通知选择封面。
+  return src ? [{ src }] : [];
+}
+
+function updateMediaSessionMetadata(track, coverUrl = '') {
+  if (!navigator.mediaSession || typeof window.MediaMetadata !== 'function') return;
+  if (!track) {
+    try { navigator.mediaSession.metadata = null; } catch (e) {}
+    return;
+  }
+  const artwork = mediaSessionArtwork(coverUrl || track.cover_url || (track.token ? `/api/cover/${encodeURIComponent(track.token)}` : ''));
+  try {
+    navigator.mediaSession.metadata = new window.MediaMetadata({
+      title: String(track.song_name || 'SoundFlow'),
+      artist: String(track.singers || ''),
+      album: String(track.album || ''),
+      artwork
+    });
+  } catch (e) {
+    // 某些旧版 WebView 暴露了 mediaSession 但不支持 artwork，标题仍尽量写入。
+    try {
+      navigator.mediaSession.metadata = new window.MediaMetadata({
+        title: String(track.song_name || 'SoundFlow'),
+        artist: String(track.singers || ''),
+        album: String(track.album || '')
+      });
+    } catch (_) {}
+  }
+  updateMediaSessionPositionState(true);
+}
+
+function updateMediaSessionPlaybackState(playbackState) {
+  if (!navigator.mediaSession) return;
+  try { navigator.mediaSession.playbackState = playbackState; } catch (e) {}
+}
+
+function updateMediaSessionPositionState(force = false) {
+  if (!navigator.mediaSession || typeof navigator.mediaSession.setPositionState !== 'function') return;
+  const duration = Number(audioElement.duration);
+  const position = Number(audioElement.currentTime);
+  if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(position)) return;
+  const now = Date.now();
+  if (!force && now - (updateMediaSessionPositionState.lastAt || 0) < 500) return;
+  updateMediaSessionPositionState.lastAt = now;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration,
+      playbackRate: Number(audioElement.playbackRate) || 1,
+      position: Math.min(Math.max(position, 0), duration)
+    });
+  } catch (e) {}
+}
+
+function setupMediaSession() {
+  if (!navigator.mediaSession || typeof navigator.mediaSession.setActionHandler !== 'function') return;
+  const handlers = {
+    play: () => {
+      if (audioElement.src) safePlay();
+      else if (state.tracks.length) playTrack(Math.max(state.currentTrackIndex, 0), false);
+    },
+    pause: () => audioElement.pause(),
+    stop: () => {
+      audioElement.pause();
+      try { audioElement.currentTime = 0; } catch (e) {}
+      updateMediaSessionPositionState(true);
+    },
+    previoustrack: () => playPrevTrack(),
+    nexttrack: () => playNextTrack(true),
+    seekto: details => {
+      const duration = audioElement.duration;
+      if (!Number.isFinite(duration) || duration <= 0 || !Number.isFinite(details.seekTime)) return;
+      const position = Math.min(duration, Math.max(0, details.seekTime));
+      if (details.fastSeek && typeof audioElement.fastSeek === 'function') audioElement.fastSeek(position);
+      else audioElement.currentTime = position;
+      updateMediaSessionPositionState(true);
+    }
+  };
+  Object.entries(handlers).forEach(([action, handler]) => {
+    try { navigator.mediaSession.setActionHandler(action, handler); } catch (e) {}
+  });
+  // 锁屏媒体控件使用切歌按钮，不显示快退/快进按钮。
+  ['seekbackward', 'seekforward'].forEach(action => {
+    try { navigator.mediaSession.setActionHandler(action, null); } catch (e) {}
+  });
+}
+
+setupMediaSession();
 
 // ============================================================================
 // 播放引擎：断流自愈 + 停滞看门狗 + 断点续播
@@ -2300,14 +2403,17 @@ function preloadAndHealNextTrack() {
   }, 1500);
 }
 
-function playNextTrack() {
+function playNextTrack(manual = false) {
   if (state.tracks.length === 0) return;
-  if (state.playMode === 'one') {
+  if (state.playMode === 'one' && !manual) {
     audioElement.currentTime = 0;
     safePlay().then(ok => { if (!ok) recoverPlayback('replay'); });
     return;
   }
-  const nextIdx = resolveNextTrackIndex(false);
+  // 主动点下一曲时，即使处于单曲循环也应切歌；自然播完仍重复当前曲目。
+  const nextIdx = state.playMode === 'one'
+    ? (state.currentTrackIndex + 1) % state.tracks.length
+    : resolveNextTrackIndex(false);
   state.predictedNextIndex = -1; // 消费后重置
   if (nextIdx >= 0) {
     playTrack(nextIdx, false);
@@ -2324,8 +2430,8 @@ function playPrevTrack() {
   }
 }
 
-nextBtn.onclick = playNextTrack;
-fsNextBtn.onclick = playNextTrack;
+nextBtn.onclick = () => playNextTrack(true);
+fsNextBtn.onclick = () => playNextTrack(true);
 prevBtn.onclick = playPrevTrack;
 fsPrevBtn.onclick = playPrevTrack;
 
@@ -2387,17 +2493,23 @@ audioElement.onerror = () => {
 // waiting/stalled 表示正在缓冲（即没有前进），绝不能刷新基准，否则永远探测不到卡死
 audioElement.onplaying = () => {
   markProgress();
+  updateMediaSessionPlaybackState('playing');
+  updateMediaSessionPositionState(true);
   // 缓冲结束恢复出声时补一次对齐，避免暂停/缓冲期间歌词停在旧行
   syncLyric(audioElement.currentTime || 0, { force: true });
 };
 audioElement.onseeked = () => {
   markProgress();
+  updateMediaSessionPositionState(true);
   // 拖动进度条后立即归位：暂停状态下浏览器不保证补发 timeupdate
   syncLyric(audioElement.currentTime || 0, { force: true });
 };
 
 audioElement.onplay = () => {
   updatePlayPauseIcon(true);
+  updateMediaSessionPlaybackState('playing');
+  updateMediaSessionMetadata(state.currentTrack);
+  updateMediaSessionPositionState(true);
   if (state.currentTrack) {
     const t = state.currentTrack;
     const artistText = `${t.singers} · ${t.source_label || '主流音源'}`;
@@ -2409,6 +2521,8 @@ audioElement.onplay = () => {
 
 audioElement.onpause = () => {
   updatePlayPauseIcon(false);
+  updateMediaSessionPlaybackState('paused');
+  updateMediaSessionPositionState(true);
   refreshTitle();
   // 暂停后不会再触发 timeupdate，这里必须补一次，
   // 否则「暂停状态下歌词才加载出来」会一直没有任何高亮
@@ -2423,6 +2537,7 @@ audioElement.onended = () => {
 
 audioElement.ontimeupdate = () => {
   markProgress();
+  updateMediaSessionPositionState();
   const current = audioElement.currentTime;
   // 歌词同步必须在 duration 判断之前：部分流式源拿不到时长（duration 为 NaN），
   // 若跟着进度条逻辑一起 return，歌词就会彻底不动
@@ -2444,6 +2559,9 @@ audioElement.ontimeupdate = () => {
   durationText.innerText = durationFormatted;
   fsDuration.innerText = durationFormatted;
 };
+
+audioElement.addEventListener('loadedmetadata', () => updateMediaSessionPositionState(true));
+audioElement.addEventListener('durationchange', () => updateMediaSessionPositionState(true));
 
 // 滑杆填充：把百分比写进 CSS 变量 --pct，供 .sf-range 的渐变轨道上色
 function setRangeFill(slider, percent) {
