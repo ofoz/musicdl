@@ -100,6 +100,13 @@ class LibraryActionsTest {
         assertEquals("平台名字", finishPlaylistImport(listOf(pending.copy(hasCustomName = false)), "task1", parsed).single().name)
     }
 
+    @Test fun currentSearchKeepsResolvedStreamWhileSavedListsReactivate() {
+        val current = song.copy(streamUrl = "/api/stream/fresh", lossless = true)
+        assertFalse(requiresActivation(listOf(current), storedPlaylist = false))
+        assertTrue(requiresActivation(listOf(current), storedPlaylist = true))
+        assertTrue(requiresActivation(listOf(song), storedPlaylist = false))
+    }
+
     @Test fun partialWarningsDecodeActualServerField() {
         val job = AppJson.decodeFromString<AccountJob>("""{"warnings":[{"name":"汽水收藏","message":"平台标记 20 首，接口可读取 12 首"}]}""")
         assertTrue(job.warnings.single().warning.contains("12"))

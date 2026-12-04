@@ -65,3 +65,7 @@ fun finishPlaylistImport(current: List<Playlist>, taskId: String, parsed: Playli
         tracks = parsed.tracks, source = parsed.source, sourceLabel = parsed.sourceLabel, status = "ready", errorMsg = "")
     return mergePlaylists(current.filter { it.id != taskId }, listOf(ready), replaceLocal = true)
 }
+
+/** 搜索/榜单的当前流地址保留音源与音质；存储的元数据歌单重新激活。 */
+fun requiresActivation(tracks: List<Track>, storedPlaylist: Boolean): Boolean =
+    storedPlaylist || tracks.any { it.streamUrl.isBlank() }

@@ -234,14 +234,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** 备份与收藏只存元数据，播放前向服务端重新注册，避免旧令牌失效。 */
-    private fun playTracks(tracks: List<Track>, index: Int) {
+    private fun playTracks(tracks: List<Track>, index: Int, storedPlaylist: Boolean = true) {
         if (index !in tracks.indices) return
         playbackJob?.cancel()
         val request = ++playbackRequest
         playbackJob = viewModelScope.launch {
             playbackLoading = true
             try {
-                val active = Api.activate(tracks)
+                val active = if (requiresActivation(tracks, storedPlaylist)) Api.activate(tracks) else tracks
                 if (request != playbackRequest) return@launch
                 player.playQueue(active, index)
                 showFullPlayer = true
@@ -390,7 +390,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun playFromChart(index: Int) {
         val tracks = _chartState.value.detail?.tracks.orEmpty()
         if (index !in tracks.indices) return
-        playTracks(tracks, index)
+        playTracks(tracks, index, storedPlaylist = false)
     }
 
     fun openFullPlayer() { showFullPlayer = true }
@@ -435,7 +435,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 播放搜索结果 */
     fun playFromSearch(index: Int) {
-        playTracks(_searchResults.value, index)
+        playTracks(_searchResults.value, index, storedPlaylist = false)
     }
 
     /** 播放歌单 */
