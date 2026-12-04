@@ -159,7 +159,7 @@ class PlayerAppearanceDeviceTest {
         var dark by mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(.5f)) {
-                SoundFlowTheme(if (dark) "dark" else "light") {
+                SoundFlowTheme(if (dark) "dark" else "light", fullscreen = true) {
                     Box(Modifier.size(700.dp, 360.dp).testTag("screen")) { Player() }
                 }
             }
