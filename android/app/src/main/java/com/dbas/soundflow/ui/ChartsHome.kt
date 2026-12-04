@@ -44,7 +44,8 @@ fun ChartsHome(vm: AppViewModel) {
             var platformMenu by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("今天，听点什么", fontSize = 14.sp, maxLines = 1)
+                Text("今天，听点什么", modifier = Modifier.wrapContentWidth(unbounded = true),
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp), softWrap = false, maxLines = 1)
                 SoftIconButton(onClick = vm::openDraw, modifier = Modifier.size(32.dp), borderless = true) {
                     Icon(Icons.Rounded.Casino, "随机歌单", Modifier.size(22.dp))
                 }

@@ -48,5 +48,8 @@ object PlaylistDraw {
 }
 
 /** 清空设备歌单后，拒绝恢复旧任务的快照。 */
-fun acceptAccountResult(job: AccountJob?, clearedAt: Long, blockedIds: Set<String>): Boolean =
-    job != null && job.id !in blockedIds && (clearedAt == 0L || job.startedAt > clearedAt)
+fun acceptAccountResult(job: AccountJob?, clearedAt: Long, blockedIds: Set<String>, startedIds: Set<String> = emptySet()): Boolean =
+    job != null && job.id !in blockedIds && (job.id in startedIds || clearedAt == 0L || job.startedAt > clearedAt)
+
+/** 导出纯元数据，避免把过期的流地址、会话令牌及大段歌词带到另一台设备。 */
+fun Playlist.forBackup() = copy(tracks = tracks.map { it.copy(token = "", streamUrl = "", downloadUrl = "", lyric = "") })

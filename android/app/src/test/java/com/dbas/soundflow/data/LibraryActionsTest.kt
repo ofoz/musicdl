@@ -53,6 +53,8 @@ class LibraryActionsTest {
         assertFalse(acceptAccountResult(AccountJob(id = "old", startedAt = 200), 101, setOf("old")))
         assertFalse(acceptAccountResult(AccountJob(id = "unknown"), 101, emptySet()))
         assertTrue(acceptAccountResult(AccountJob(id = "new", startedAt = 102), 101, setOf("old")))
+        assertTrue(acceptAccountResult(AccountJob(id = "new", startedAt = 90), 101, setOf("old"), setOf("new")))
+        assertFalse(acceptAccountResult(AccountJob(id = "old", startedAt = 90), 101, setOf("old"), setOf("old")))
     }
 
     @Test fun backupRoundTripPreservesMirrorIdentityAndWebPreferences() {
@@ -71,6 +73,15 @@ class LibraryActionsTest {
         assertEquals(source.name, restored.playlists.single().name)
         assertEquals(source.sourceKey, restored.playlists.single().sourceKey)
         assertEquals(song.favoriteKey(), restored.playlists.single().tracks.single().favoriteKey())
+    }
+
+    @Test fun exportStripsTransientPlaybackDataOnly() {
+        val original = Playlist("我的歌单", listOf(song.copy(token = "old", streamUrl = "/api/stream/old", downloadUrl = "/api/download/old", lyric = "歌词", coverUrl = "https://example.com/cover.jpg")))
+        val exported = original.forBackup().tracks.single()
+        assertTrue(exported.token.isEmpty() && exported.streamUrl.isEmpty() && exported.downloadUrl.isEmpty() && exported.lyric.isEmpty())
+        assertEquals(song.favoriteKey(), exported.favoriteKey())
+        assertEquals(original.tracks.single().coverUrl, exported.coverUrl)
+        assertEquals("old", original.tracks.single().token)
     }
 
     @Test fun partialWarningsDecodeActualServerField() {

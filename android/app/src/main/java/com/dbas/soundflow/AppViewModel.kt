@@ -151,6 +151,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseTheme(value: String) { theme = value; preferences.edit().putString("theme", value).apply() }
     fun toggleDrawSound() { drawSound = !drawSound; preferences.edit().putBoolean("draw_sound", drawSound).apply() }
     fun setSort(value: PlaylistSort) { playlistSort = value; preferences.edit().putString("sort", value.name).apply() }
+    fun loadSources() {
+        viewModelScope.launch {
+            val loaded = Api.sources()
+            if (loaded.isEmpty()) { notify("音源列表暂时无法加载，可在音源面板重试"); return@launch }
+            sources = loaded
+            if (!preferences.contains("sources")) selectSources(loaded.filter { it.isDefault }.map { it.id }.toSet())
+        }
+    }
     fun selectSources(value: Set<String>) { selectedSources = value; preferences.edit().putStringSet("sources", value).apply() }
     fun notify(message: String) { _syncMessage.value = message }
 
@@ -190,12 +198,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun clearPlaylists() {
         ++libraryEpoch
         parseJob?.cancel()
+        parseRequest++
+        _parseLoading.value = false
         _parseResult.value = null
         closeDraw()
         accountSyncJob?.cancel()
         val oldJob = _accountUi.value.job
         val blocked = preferences.getStringSet("blocked_jobs", emptySet()).orEmpty() + listOfNotNull(oldJob?.id)
-        preferences.edit().putLong("cleared_at", System.currentTimeMillis() / 1000).putStringSet("blocked_jobs", blocked).commit()
+        preferences.edit().putLong("cleared_at", System.currentTimeMillis() / 1000).putStringSet("blocked_jobs", blocked).remove("started_jobs").commit()
         val wasSyncing = _accountUi.value.syncing
         _accountUi.value = _accountUi.value.copy(syncing = false, job = null, message = "本机歌单已清空，平台登录和服务端快照保留")
         editLibrary { emptyList() }
@@ -204,15 +214,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun cancelPreparingPlayback() { playbackJob?.cancel(); playbackLoading = false }
 
-    fun compactBackup(): String = SyncContent.compact(SyncPayload(_playlists.value, preservedPreferences))
+    fun compactBackup(): String = SyncContent.compact(SyncPayload(_playlists.value.map { it.forBackup() }, preservedPreferences))
 
-    fun backupJson(): String = AppJson.encodeToString(SyncPayload(_playlists.value, preservedPreferences))
+    fun backupJson(): String = AppJson.encodeToString(SyncPayload(_playlists.value.map { it.forBackup() }, preservedPreferences))
     fun createSyncCode() {
         if (exportLoading) return
         exportResult = null; exportLoading = true
         viewModelScope.launch {
             try {
-                exportResult = Api.syncCreate(SyncPayload(_playlists.value, preservedPreferences))
+                exportResult = Api.syncCreate(SyncPayload(_playlists.value.map { it.forBackup() }, preservedPreferences))
                 exportExpiresAt = System.currentTimeMillis() + exportResult!!.expiresIn * 1000L
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { notify(e.message ?: "同步码生成失败") }
@@ -273,14 +283,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var searchJob: Job? = null
     private var searchId = 0
     private var parseJob: Job? = null
+    private var parseRequest = 0
 
     init {
         _playlists.value = store.load()
         loadCharts()
-        viewModelScope.launch {
-            sources = Api.sources()
-            if (!preferences.contains("sources")) selectSources(sources.filter { it.isDefault }.map { it.id }.toSet())
-        }
+        loadSources()
         viewModelScope.launch {
             player.state.map { it.currentTrack }.distinctUntilChanged().collect { track ->
                 loadLyrics(track)
@@ -431,11 +439,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun parseAndPreview(url: String) {
         if (url.isBlank()) return
         parseJob?.cancel()
+        val request = ++parseRequest
         parseJob = viewModelScope.launch {
             _parseLoading.value = true
             _parseResult.value = null
-            try { _parseResult.value = Api.parsePlaylist(url.trim()) }
-            finally { _parseLoading.value = false }
+            try {
+                val parsed = Api.parsePlaylist(url.trim())
+                if (request == parseRequest) _parseResult.value = parsed
+            } finally { if (request == parseRequest) _parseLoading.value = false }
         }
     }
 
@@ -456,7 +467,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun clearParseResult() { parseJob?.cancel(); _parseResult.value = null }
+    fun clearParseResult() { parseRequest++; parseJob?.cancel(); _parseLoading.value = false; _parseResult.value = null }
 
     /** 兼容网页的在线同步链接、离线 SF1 码及 JSON 歌单备份。 */
     fun importSync(raw: String) {
@@ -671,8 +682,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _accountUi.value = _accountUi.value.copy(syncing = true, message = "正在启动歌单同步…")
             try {
                 val started = accountApi.sync(platform, ids).job
-                if (started != null && started.startedAt > 0 && started.startedAt <= preferences.getLong("cleared_at", 0)) {
-                    preferences.edit().putLong("cleared_at", started.startedAt - 1).commit()
+                if (started != null) {
+                    // 显式新建的任务用编号确认，不依赖手机与服务器时钟一致。
+                    preferences.edit().putStringSet("started_jobs", setOf(started.id)).commit()
+                    _accountUi.value = _accountUi.value.copy(job = started)
                 }
                 watchAccountJob(started)
             } catch (e: CancellationException) {
@@ -692,7 +705,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun canAcceptJob(job: AccountJob?) = acceptAccountResult(job, preferences.getLong("cleared_at", 0),
-        preferences.getStringSet("blocked_jobs", emptySet()).orEmpty())
+        preferences.getStringSet("blocked_jobs", emptySet()).orEmpty(), preferences.getStringSet("started_jobs", emptySet()).orEmpty())
 
     private suspend fun watchAccountJob(initial: AccountJob?) {
         val epoch = libraryEpoch

@@ -65,7 +65,8 @@ fun SearchScreen(vm: AppViewModel) {
                         Text(source.label)
                     }
                 }
-                if (vm.sources.isEmpty()) Text("音源暂未加载，请检查网络后重新打开应用")
+                if (vm.sources.isEmpty()) Text("音源暂未加载，请检查网络")
+                SoftButton(onClick = vm::loadSources) { Text("重新加载音源") }
             }
         }, confirmButton = { SoftButton(onClick = { sourceDialog = false }) { Text("完成") } },
         dismissButton = { SoftButton(onClick = { vm.selectSources(vm.sources.filter { it.isDefault }.map { it.id }.toSet()) }) { Text("恢复默认") } })

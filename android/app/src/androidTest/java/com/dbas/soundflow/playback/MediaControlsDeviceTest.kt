@@ -1,10 +1,11 @@
 package com.dbas.soundflow.playback
 
-import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.media.session.MediaSessionManager
+import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.net.Uri
 import android.os.Looper
@@ -61,7 +62,6 @@ class MediaControlsDeviceTest {
             .setApplicationLooper(Looper.getMainLooper())
             .buildAsync()
         var controller: MediaController? = null
-        instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.MEDIA_CONTENT_CONTROL)
         try {
             // 等待在测试线程进行，不能阻塞播放器主线程。
             val player = future.get(15, TimeUnit.SECONDS)
@@ -87,8 +87,16 @@ class MediaControlsDeviceTest {
                 assertTrue(player.availableCommands.contains(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM))
             }
 
-            val manager = context.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
-            val system = manager.getActiveSessions(null).first { it.packageName == context.packageName }
+            // 读取本应用通知携带的系统会话令牌，无需枚举其他应用的媒体会话权限。
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            var systemToken: MediaSession.Token? = null
+            awaitState("媒体通知未提供系统会话令牌") {
+                systemToken = manager.activeNotifications.firstNotNullOfOrNull {
+                    it.notification.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION)
+                }
+                systemToken != null
+            }
+            val system = android.media.session.MediaController(context, systemToken!!)
             val actions = system.playbackState!!.actions
             assertEquals(0L, actions and PlaybackState.ACTION_FAST_FORWARD)
             assertEquals(0L, actions and PlaybackState.ACTION_REWIND)
@@ -115,7 +123,6 @@ class MediaControlsDeviceTest {
                 controller?.let { it.stop(); it.clearMediaItems() }
                 MediaController.releaseFuture(future)
             }
-            instrumentation.uiAutomation.dropShellPermissionIdentity()
             context.stopService(Intent(context, PlaybackService::class.java))
             audio.delete()
         }

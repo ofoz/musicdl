@@ -62,10 +62,11 @@ class FeatureParityDeviceTest {
                 if (vm.draw.open) RandomPlaylistDialog(vm)
             }
         }
+        screenshot("home-320-light")
         compose.onNodeWithText("今天，听点什么").assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
             val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             action(results)
-            assertFalse("窄屏标题不能裁切", results.single().hasVisualOverflow)
+            assertFalse("窄屏标题不能裁切：${results.single().size} / ${results.single().multiParagraph.width}", results.single().hasVisualOverflow)
         }
         compose.onNodeWithText("榜单来源").assertIsDisplayed()
         val title = compose.onNodeWithText("今天，听点什么").fetchSemanticsNode().boundsInRoot

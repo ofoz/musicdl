@@ -47,6 +47,7 @@ class PlayerController(context: Context) {
     private var recovery: Job? = null
     private var queueVersion = 0
     private var attemptedKey = ""
+    private var released = false
     private var controller: MediaController? = null
     private var pendingQueue: Pair<List<Track>, Int>? = null
     /** 当前队列副本：MediaItem.tag 跨会话边界会被丢弃，改用索引回查 */
@@ -58,6 +59,7 @@ class PlayerController(context: Context) {
         future.addListener({
             try {
                 val c = future.get()
+                if (released) { c.release(); return@addListener }
                 controller = c
                 setMode(preferences.getString("mode", "loop") ?: "loop")
                 setVolume(preferences.getFloat("volume", 1f))
@@ -183,6 +185,7 @@ class PlayerController(context: Context) {
     fun currentPositionMs(): Long = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
 
     fun release() {
+        released = true
         scope.cancel()
         controller?.let { runCatching { it.release() } }
         controller = null
