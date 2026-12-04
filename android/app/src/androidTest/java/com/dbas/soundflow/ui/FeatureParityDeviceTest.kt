@@ -18,6 +18,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dbas.soundflow.AppViewModel
+import com.dbas.soundflow.SoundFlowApp
 import com.dbas.soundflow.data.*
 import java.io.File
 import org.junit.*
@@ -109,6 +110,25 @@ class FeatureParityDeviceTest {
         compose.onNodeWithText("原生操作测试").assertIsDisplayed()
         compose.runOnIdle { dark = true }
         screenshot("library-320-dark")
+    }
+
+    @Test fun realAppScaffoldInheritsWebTextColorInBothThemes() {
+        compose.setContent { SoundFlowTheme(vm.theme) {
+            Box(Modifier.width(360.dp).testTag("screen")) { SoundFlowApp(vm) }
+        } }
+        for (theme in listOf("light", "dark")) {
+            compose.runOnIdle { vm.chooseTheme(theme) }
+            for (label in listOf("今天，听点什么", "榜单来源")) {
+                compose.onNodeWithText(label).assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                        val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                        action(results)
+                        assertEquals("实际页面的标题和标签必须继承 Web 主题文字色",
+                            WebColors(theme == "dark").text, results.single().layoutInput.style.color)
+                    }
+            }
+            screenshot("app-home-360-$theme")
+        }
     }
 
     @Test fun favoriteRenameBackupAndClearSurvivePersistence() {

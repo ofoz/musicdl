@@ -77,6 +77,7 @@ fun SoundFlowApp(vm: AppViewModel) {
     Scaffold(
         modifier = Modifier.background(LocalWebColors.current.pageBrush),
         containerColor = Color.Transparent,
+        contentColor = LocalWebColors.current.text,
         bottomBar = {
             if (!vm.showFullPlayer) {
                 Column {

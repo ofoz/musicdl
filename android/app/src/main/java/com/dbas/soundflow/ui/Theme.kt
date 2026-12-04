@@ -128,7 +128,7 @@ fun SoundFlowTheme(theme: String = "system", fullscreen: Boolean = false, conten
             }
         }
     }
-    CompositionLocalProvider(LocalWebColors provides palette) {
+    CompositionLocalProvider(LocalWebColors provides palette, LocalContentColor provides palette.text) {
         MaterialTheme(colorScheme = colors, content = content)
     }
 }
