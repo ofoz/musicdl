@@ -62,7 +62,7 @@ fun ThemeButton(vm: com.dbas.soundflow.AppViewModel) {
         DropdownMenu(menu, onDismissRequest = { menu = false }) {
             listOf("system" to "跟随系统", "light" to "日间模式", "dark" to "夜间模式").forEach { (value, label) ->
                 DropdownMenuItem(text = { Text(label + if (vm.theme == value) " ✓" else "") },
-                    onClick = { vm.setTheme(value); menu = false })
+                    onClick = { vm.chooseTheme(value); menu = false })
             }
         }
     }

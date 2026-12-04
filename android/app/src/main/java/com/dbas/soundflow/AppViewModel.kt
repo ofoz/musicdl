@@ -148,7 +148,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         AppJson.decodeFromString<JsonObject>(preferences.getString("backup_preferences", "{}")!!)
     }.getOrDefault(JsonObject(emptyMap()))
 
-    fun setTheme(value: String) { theme = value; preferences.edit().putString("theme", value).apply() }
+    fun chooseTheme(value: String) { theme = value; preferences.edit().putString("theme", value).apply() }
     fun toggleDrawSound() { drawSound = !drawSound; preferences.edit().putBoolean("draw_sound", drawSound).apply() }
     fun setSort(value: PlaylistSort) { playlistSort = value; preferences.edit().putString("sort", value.name).apply() }
     fun selectSources(value: Set<String>) { selectedSources = value; preferences.edit().putStringSet("sources", value).apply() }
@@ -203,6 +203,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelPreparingPlayback() { playbackJob?.cancel(); playbackLoading = false }
+
+    fun compactBackup(): String = SyncContent.compact(SyncPayload(_playlists.value, preservedPreferences))
 
     fun backupJson(): String = AppJson.encodeToString(SyncPayload(_playlists.value, preservedPreferences))
     fun createSyncCode() {

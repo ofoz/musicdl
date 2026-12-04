@@ -32,6 +32,7 @@ fun BackupCard(vm: AppViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var showCode by remember { mutableStateOf(false) }
+    var offlineCode by remember { mutableStateOf<String?>(null) }
     val exportFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             val content = vm.backupJson()
@@ -88,6 +89,13 @@ fun BackupCard(vm: AppViewModel) {
             }
         }
     }
+    offlineCode?.let { raw ->
+        val bitmap = remember(raw) { runCatching { BarcodeEncoder().encodeBitmap(raw, BarcodeFormat.QR_CODE, 700, 700) }.getOrNull() }
+        AlertDialog(onDismissRequest = { offlineCode = null }, title = { Text("离线歌单二维码") },
+            text = { Column { if (bitmap != null) Image(bitmap.asImageBitmap(), "离线同步二维码", Modifier.fillMaxWidth().height(260.dp))
+                else Text("歌单较多，二维码容量不足，请使用 JSON 备份或在线同步码。") } },
+            confirmButton = { SoftButton(onClick = { offlineCode = null }) { Text("关闭") } })
+    }
     if (showCode) {
         val result = vm.exportResult
         var remaining by remember { mutableLongStateOf(0L) }
@@ -104,7 +112,14 @@ fun BackupCard(vm: AppViewModel) {
                         SoftButton(onClick = { copyText(context, result.code); vm.notify("同步码已复制") }) { Text("复制同步码") }
                         SoftButton(onClick = { copyText(context, result.url); vm.notify("同步链接已复制") }) { Text("复制链接") }
                     }
-                } else Text(if (result == null) "生成失败，可重试或导出离线备份" else "同步码已过期，请重新生成")
+                } else {
+                    Text(if (result == null) "生成失败，可重试或导出离线备份" else "同步码已过期，请重新生成")
+                    SoftButton(onClick = {
+                        val raw = vm.compactBackup()
+                        if (raw.length <= 2200) { showCode = false; offlineCode = raw }
+                        else vm.notify("歌单较多，请使用导出备份保存完整数据")
+                    }) { Text("生成离线二维码") }
+                }
             }
         }, confirmButton = { SoftButton(onClick = { showCode = false }) { Text("关闭") } },
             dismissButton = { SoftButton(onClick = vm::createSyncCode, enabled = !vm.exportLoading) { Text("重新生成") } })

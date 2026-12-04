@@ -5,6 +5,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import okio.ByteString.Companion.decodeBase64
+import java.net.URLEncoder
+import okio.ByteString.Companion.encodeUtf8
+import kotlinx.serialization.json.*
 import java.net.URI
 import java.net.URLDecoder
 
@@ -14,6 +17,23 @@ internal sealed class SyncContent {
     data class Backup(val payload: SyncPayload) : SyncContent()
 
     companion object {
+        fun compact(payload: SyncPayload): String {
+            val root = buildJsonObject {
+                put("p", payload.preferences)
+                putJsonArray("l") {
+                    payload.playlists.forEach { playlist -> add(buildJsonObject {
+                        put("n", playlist.name); put("k", playlist.sourceKey); put("s", playlist.platform)
+                        put("a", playlist.accountId); put("i", playlist.platformPlaylistId)
+                        put("r", playlist.relation); put("u", playlist.syncedAt)
+                        putJsonArray("t") { playlist.tracks.forEach { track -> add(buildJsonArray {
+                            add(track.songName); add(track.singers); add(track.source); add(track.identifier); add(track.duration); add(track.album)
+                        }) } }
+                    }) }
+                }
+            }
+            return "SF1:" + URLEncoder.encode(root.toString(), "UTF-8").replace("+", "%20").encodeUtf8().base64()
+        }
+
         fun parse(raw: String): SyncContent {
             val text = raw.trim()
             require(text.isNotEmpty()) { "请输入六位数字同步码或同步链接" }
@@ -41,7 +61,7 @@ internal sealed class SyncContent {
                         sourceKey = sourceKey, platform = field("s"), accountId = field("a"),
                         platformPlaylistId = field("i"), relation = field("r"), syncedAt = field("u").toLongOrNull() ?: 0)
                 }
-                return Backup(SyncPayload(playlists))
+                return Backup(SyncPayload(playlists, compact["p"] as? JsonObject ?: JsonObject(emptyMap())))
             }
             if (text.startsWith("{")) {
                 val root = AppJson.parseToJsonElement(text) as? JsonObject

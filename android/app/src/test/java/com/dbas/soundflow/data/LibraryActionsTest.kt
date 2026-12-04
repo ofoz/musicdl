@@ -64,6 +64,15 @@ class LibraryActionsTest {
         assertTrue(restored.playlists.single().tracks.single().streamUrl.isBlank())
     }
 
+    @Test fun androidCompactCodeIsReadableByWebCompatibleParser() {
+        val source = Playlist("中文 + 收藏", listOf(song), sourceKey = "abc", platform = "qq", syncedAt = 123)
+        val backup = SyncPayload(listOf(source))
+        val restored = (SyncContent.parse(SyncContent.compact(backup)) as SyncContent.Backup).payload
+        assertEquals(source.name, restored.playlists.single().name)
+        assertEquals(source.sourceKey, restored.playlists.single().sourceKey)
+        assertEquals(song.favoriteKey(), restored.playlists.single().tracks.single().favoriteKey())
+    }
+
     @Test fun partialWarningsDecodeActualServerField() {
         val job = AppJson.decodeFromString<AccountJob>("""{"warnings":[{"name":"汽水收藏","message":"平台标记 20 首，接口可读取 12 首"}]}""")
         assertTrue(job.warnings.single().warning.contains("12"))
