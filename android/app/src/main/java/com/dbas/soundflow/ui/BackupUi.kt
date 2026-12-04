@@ -143,3 +143,23 @@ private fun decodeQr(bitmap: Bitmap): String {
     }
     error("没有识别到二维码，请使用清晰的原图或输入六位同步码")
 }
+
+/** 使用系统文件选择器保存登录二维码，不额外申请存储权限。 */
+@Composable
+fun SaveQrButton(bitmap: Bitmap, notify: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+        if (uri != null) scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) { "二维码保存失败" }
+                    } ?: error("无法写入所选位置")
+                }
+                notify("二维码已保存，可在官方 App 扫一扫中选图")
+            } catch (e: Exception) { notify(e.message ?: "二维码保存失败") }
+        }
+    }
+    SoftButton(onClick = { save.launch("SoundFlow-登录二维码.png") }) { Text("保存二维码") }
+}

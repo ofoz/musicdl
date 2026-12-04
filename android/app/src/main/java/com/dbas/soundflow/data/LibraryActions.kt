@@ -57,3 +57,11 @@ fun Playlist.forBackup() = copy(
     id = id.ifBlank { if (sourceKey.isNotBlank()) "account_$sourceKey" else "pl_android_" + java.util.UUID.nameUUIDFromBytes(stableKey.toByteArray(Charsets.UTF_8)) },
     tracks = tracks.map { it.copy(token = "", streamUrl = "", downloadUrl = "", lyric = "") }
 )
+
+/** 导入只替换仍在本机的任务，删除或清空后到达的响应不能恢复歌单。 */
+fun finishPlaylistImport(current: List<Playlist>, taskId: String, parsed: PlaylistParseResult): List<Playlist> {
+    val task = current.firstOrNull { it.id == taskId } ?: return current
+    val ready = task.copy(name = if (task.hasCustomName) task.name else parsed.title.ifBlank { task.name },
+        tracks = parsed.tracks, source = parsed.source, sourceLabel = parsed.sourceLabel, status = "ready", errorMsg = "")
+    return mergePlaylists(current.filter { it.id != taskId }, listOf(ready), replaceLocal = true)
+}

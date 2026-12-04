@@ -87,6 +87,18 @@ class LibraryActionsTest {
         assertNotEquals(Playlist("另一个歌单").forBackup().id, original.forBackup().id)
     }
 
+    @Test fun queuedImportsKeepCustomNamesAndDoNotResurrectDeletedTasks() {
+        val pending = Playlist("我的名字", id = "task1", hasCustomName = true, status = "parsing", url = "https://example.com/playlist")
+        val parsed = PlaylistParseResult(title = "平台名字", tracks = listOf(song), source = "QQMusicClient")
+        val finished = finishPlaylistImport(listOf(pending), "task1", parsed).single()
+        assertEquals("我的名字", finished.name)
+        assertEquals("ready", finished.status)
+        assertEquals("task1", finished.id)
+        assertEquals(song, finished.tracks.single())
+        assertTrue(finishPlaylistImport(emptyList(), "task1", parsed).isEmpty())
+        assertEquals("平台名字", finishPlaylistImport(listOf(pending.copy(hasCustomName = false)), "task1", parsed).single().name)
+    }
+
     @Test fun partialWarningsDecodeActualServerField() {
         val job = AppJson.decodeFromString<AccountJob>("""{"warnings":[{"name":"汽水收藏","message":"平台标记 20 首，接口可读取 12 首"}]}""")
         assertTrue(job.warnings.single().warning.contains("12"))

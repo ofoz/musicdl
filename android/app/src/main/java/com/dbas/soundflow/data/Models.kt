@@ -48,6 +48,8 @@ data class Playlist(
     @kotlinx.serialization.SerialName("cover_url") val coverUrl: String = "",
     val status: String = "ready",
     val hasCustomName: Boolean = false,
+    val url: String = "",
+    val errorMsg: String = "",
     @kotlinx.serialization.SerialName("source_key") val sourceKey: String = "",
     val platform: String = "",
     @kotlinx.serialization.SerialName("account_id") val accountId: String = "",

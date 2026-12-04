@@ -203,6 +203,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _parseLoading.value = false
         _parseResult.value = null
         closeDraw()
+        importJobs.values.toList().forEach { it.cancel() }
+        importJobs.clear()
         accountSyncJob?.cancel()
         val oldJob = _accountUi.value.job
         val blocked = preferences.getStringSet("blocked_jobs", emptySet()).orEmpty() + listOfNotNull(oldJob?.id)
@@ -287,11 +289,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var searchId = 0
     private var parseJob: Job? = null
     private var parseRequest = 0
+    private val importJobs = mutableMapOf<String, Job>()
 
     init {
         _playlists.value = store.load()
         loadCharts()
         loadSources()
+        resumePlaylistImports()
         viewModelScope.launch {
             player.state.map { it.currentTrack }.distinctUntilChanged().collect { track ->
                 loadLyrics(track)
@@ -439,6 +443,49 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         playTracks(playlist.tracks, index)
     }
 
+    fun enqueuePlaylist(url: String, customName: String = "") {
+        if (url.isBlank()) return
+        val id = "pl_" + java.util.UUID.randomUUID()
+        val task = Playlist(customName.trim().ifBlank { "正在导入 ${id.takeLast(4)}" }, id = id,
+            hasCustomName = customName.isNotBlank(), url = url.trim(), status = "parsing")
+        val epoch = libraryEpoch
+        viewModelScope.launch {
+            try {
+                changeLibrary(epoch) { listOf(task) + it }
+                if (epoch == libraryEpoch) retryPlaylistImport(task)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notify(e.message ?: "无法添加导入任务") }
+        }
+    }
+
+    private fun resumePlaylistImports() {
+        _playlists.value.filter { it.status == "parsing" && it.url.isNotBlank() }.forEach(::retryPlaylistImport)
+    }
+
+    fun retryPlaylistImport(task: Playlist) {
+        if (task.url.isBlank() || task.id.isBlank()) return
+        importJobs.remove(task.id)?.cancel()
+        val epoch = libraryEpoch
+        importJobs[task.id] = viewModelScope.launch {
+            try {
+                changeLibrary(epoch) { lists -> lists.map { if (it.id == task.id) it.copy(status = "parsing", errorMsg = "") else it } }
+                val parsed = Api.parsePlaylist(task.url)
+                check(parsed.error == null && parsed.tracks.isNotEmpty()) { parsed.error ?: "这张歌单暂未返回曲目" }
+                changeLibrary(epoch) { lists ->
+                    finishPlaylistImport(lists, task.id, parsed)
+                }
+                if (epoch == libraryEpoch) notify("已导入《${parsed.title}》，共 ${parsed.tracks.size} 首")
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                try { changeLibrary(epoch) { lists -> lists.map { if (it.id == task.id) it.copy(status = "error", errorMsg = e.message ?: "导入失败") else it } } }
+                catch (cancelled: CancellationException) { throw cancelled }
+                catch (saveError: Exception) { notify(saveError.message ?: "导入失败") }
+            } finally {
+                if (importJobs[task.id] === kotlinx.coroutines.currentCoroutineContext()[Job]) importJobs.remove(task.id)
+            }
+        }
+    }
+
     fun parseAndPreview(url: String) {
         if (url.isBlank()) return
         parseJob?.cancel()
@@ -497,6 +544,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val message = "已导入 ${playlists.size} 个歌单（共 ${playlists.sumOf { it.tracks.size }} 首）"
                 _syncStatus.value = SyncStatus(message, true)
                 _syncMessage.value = message
+                resumePlaylistImports()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -677,8 +725,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun syncAccountPlaylists(platform: String) {
-        val ids = _accountUi.value.selectedPlaylistIds.toList()
+    fun syncAccountPlaylists(platform: String) = startAccountSync(platform, _accountUi.value.selectedPlaylistIds.toList())
+
+    fun refreshSyncedPlaylists(platform: String) {
+        val available = _accountUi.value.platforms.firstOrNull { it.id == platform }?.catalog.orEmpty().map { it.id }.toSet()
+        val ids = _playlists.value.filter { it.platform == platform && it.sourceKey.isNotBlank() }
+            .map { it.platformPlaylistId }.filter { it in available }.distinct()
+        if (ids.isEmpty()) { notify("本机暂无可刷新的已同步歌单，请先选择目录同步"); return }
+        startAccountSync(platform, ids)
+    }
+
+    fun restoreAccountSnapshot() {
+        if (_accountUi.value.syncing) return
+        val epoch = libraryEpoch
+        viewModelScope.launch {
+            try {
+                val result = accountApi.jobResult()
+                check(result.playlists.isNotEmpty()) { "服务端暂无已完成的歌单快照" }
+                changeLibrary(epoch) { mergePlaylists(it, result.playlists) }
+                if (epoch == libraryEpoch) notify("已恢复 ${result.playlists.size} 张服务端歌单快照")
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notify(e.message ?: "恢复快照失败，请重试") }
+        }
+    }
+
+    private fun startAccountSync(platform: String, ids: List<String>) {
         if (ids.isEmpty() || _accountUi.value.syncing) return
         accountSyncJob?.cancel()
         accountSyncJob = viewModelScope.launch {
@@ -743,7 +814,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             message = message + if (warnings.isBlank()) "" else "\n$warnings")
     }
 
-    fun deletePlaylist(key: String) = editLibrary { it.filter { playlist -> playlist.stableKey != key } }
+    fun deletePlaylist(key: String) {
+        _playlists.value.firstOrNull { it.stableKey == key }?.id?.let { importJobs.remove(it)?.cancel() }
+        editLibrary { it.filter { playlist -> playlist.stableKey != key } }
+    }
 
     override fun onCleared() {
         player.release()

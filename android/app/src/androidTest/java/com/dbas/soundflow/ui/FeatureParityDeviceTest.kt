@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.*
+import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
@@ -58,7 +59,7 @@ class FeatureParityDeviceTest {
         var dark by mutableStateOf(false)
         compose.setContent {
             SoundFlowTheme(if (dark) "dark" else "light") {
-                Box(Modifier.width(320.dp).testTag("screen")) { ChartsHome(vm) }
+                Surface { Box(Modifier.width(320.dp).testTag("screen")) { ChartsHome(vm) } }
                 if (vm.draw.open) RandomPlaylistDialog(vm)
             }
         }
@@ -93,16 +94,19 @@ class FeatureParityDeviceTest {
     @Test fun playlistManagementUsesSameControlsInBothThemes() {
         var dark by mutableStateOf(false)
         compose.setContent { SoundFlowTheme(if (dark) "dark" else "light") {
-            Box(Modifier.width(320.dp).testTag("screen")) { PlaylistScreen(vm) }
+            Surface { Box(Modifier.width(320.dp).testTag("screen")) { PlaylistScreen(vm) } }
         } }
-        compose.onNodeWithText("跨设备同步与备份").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("跨设备同步与备份"))
+        compose.onNodeWithText("跨设备同步与备份").assertIsDisplayed()
         compose.onNodeWithText("导出备份").assertIsDisplayed()
         screenshot("library-320-light")
-        compose.onNodeWithText("新建歌单").performScrollTo().performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("新建歌单"))
+        compose.onNodeWithText("新建歌单").performClick()
         compose.onNodeWithText("歌单名称").performTextInput("原生操作测试")
         compose.onNodeWithText("保存").performClick()
         compose.waitUntil(5000) { vm.playlists.value.any { it.name == "原生操作测试" } }
-        compose.onNodeWithText("原生操作测试").performScrollTo().assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("原生操作测试"))
+        compose.onNodeWithText("原生操作测试").assertIsDisplayed()
         compose.runOnIdle { dark = true }
         screenshot("library-320-dark")
     }

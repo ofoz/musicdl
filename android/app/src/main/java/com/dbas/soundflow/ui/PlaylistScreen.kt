@@ -223,7 +223,8 @@ fun PlaylistScreen(vm: AppViewModel) {
                 onPlayIndex = { vm.playFromPlaylist(playlist, it) },
                 onDelete = { deleteTarget = playlist },
                 onRename = { editing = playlist; name = playlist.name },
-                onFavorite = { vm.favoriteTarget = it }
+                onFavorite = { vm.favoriteTarget = it },
+                onRetry = { vm.retryPlaylistImport(playlist) }
             )
         }
     }
@@ -293,6 +294,7 @@ private fun PlatformAccountCard(vm: AppViewModel) {
                             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                                 if (bitmap != null) Image(bitmap.asImageBitmap(), "${current.label}登录二维码", Modifier.size(220.dp))
                                 else Text("二维码暂时无法显示，请重新申请", color = MaterialTheme.colorScheme.error)
+                                if (bitmap != null) SaveQrButton(bitmap, vm::notify)
                                 Text(qr.hint, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -307,7 +309,7 @@ private fun PlatformAccountCard(vm: AppViewModel) {
                                     }
                                     SoftButton(onClick = { vm.cancelPlatformLogin() }) { Text("取消登录") }
                                 }
-                                if (current.id == "netease") Text("网易云二维码需由另一台设备扫码，或使用官方 App 扫描屏幕二维码。",
+                                if (current.id == "netease") Text("可保存二维码后在网易云 App 扫一扫中选图，或由另一台设备扫码。",
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -345,6 +347,12 @@ private fun PlatformAccountCard(vm: AppViewModel) {
                                 if (state.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp)); Text(if (state.syncing) "正在同步…" else "同步所选歌单")
                             }
+                        }
+                    }
+                    if (state.loaded && !state.syncing) {
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SoftButton(onClick = { vm.refreshSyncedPlaylists(state.selectedPlatform) }, enabled = !state.loading) { Text("刷新已同步") }
+                            SoftButton(onClick = vm::restoreAccountSnapshot, enabled = !state.loading) { Text("恢复服务端快照") }
                         }
                     }
                     if (state.syncing) SoftButton(onClick = { vm.cancelAccountSync() }, modifier = Modifier.align(Alignment.End)) { Text("取消同步") }
@@ -511,29 +519,18 @@ private fun ImportCard(
     link: String,
     onLinkChange: (String) -> Unit
 ) {
+    var customName by remember { mutableStateOf("") }
     Card(shape = RoundedCornerShape(16.dp)) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = link,
-                    onValueChange = onLinkChange,
-                    modifier = Modifier.weight(1f),
-                    placeholder = { Text("粘贴网易云 / QQ 音乐歌单链接") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
-                    )
-                )
-                Spacer(Modifier.width(10.dp))
-                SoftButton(
-                    onClick = { vm.parseAndPreview(link) },
-                    enabled = link.isNotBlank()
-                ) {
-                    Text("解析")
-                }
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = link, onValueChange = onLinkChange, modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("粘贴网易云 / QQ / 酷狗歌单链接") }, singleLine = true)
+            OutlinedTextField(value = customName, onValueChange = { customName = it.take(40) }, modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text("歌单名称（可选）") }, singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoftButton(onClick = { vm.enqueuePlaylist(link, customName); onLinkChange(""); customName = "" }, enabled = link.isNotBlank()) { Text("后台导入") }
+                SoftButton(onClick = { vm.parseAndPreview(link) }, enabled = link.isNotBlank()) { Text("预览") }
             }
-
+            Text("可连续添加多个链接，进度显示在我的歌单中。", style = MaterialTheme.typography.labelSmall)
         }
     }
 }
@@ -547,7 +544,8 @@ private fun PlaylistCard(
     onPlayIndex: (Int) -> Unit,
     onDelete: () -> Unit,
     onRename: () -> Unit,
-    onFavorite: (Track) -> Unit
+    onFavorite: (Track) -> Unit,
+    onRetry: () -> Unit
 ) {
     Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.animateContentSize()) {
@@ -573,7 +571,9 @@ private fun PlaylistCard(
                 Column(Modifier.weight(1f)) {
                     Text(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        if (playlist.sourceKey.isBlank()) "${playlist.tracks.size} 首"
+                        if (playlist.status == "parsing") "正在后台导入…"
+                        else if (playlist.status == "error") playlist.errorMsg.ifBlank { "导入失败，请重试" }
+                        else if (playlist.sourceKey.isBlank()) "${playlist.tracks.size} 首"
                         else "${playlist.tracks.size} 首 · ${when (playlist.platform) {
                             "netease" -> "网易云"
                             "qq" -> "QQ 音乐"
@@ -585,7 +585,7 @@ private fun PlaylistCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                SoftIconButton(onClick = onPlay) {
+                SoftIconButton(onClick = onPlay, enabled = playlist.status == "ready" && playlist.tracks.isNotEmpty()) {
                     Icon(
                         Icons.Rounded.PlayArrow, "播放全部",
                         tint = MaterialTheme.colorScheme.primary
@@ -595,6 +595,7 @@ private fun PlaylistCard(
                 Box {
                     SoftIconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "歌单操作") }
                     DropdownMenu(menu, { menu = false }) {
+                        if (playlist.status == "error" && playlist.url.isNotBlank()) DropdownMenuItem(text = { Text("重新导入") }, onClick = { menu = false; onRetry() })
                         if (playlist.sourceKey.isBlank()) DropdownMenuItem(text = { Text("重命名") }, onClick = { menu = false; onRename() })
                         DropdownMenuItem(text = { Text("删除歌单") }, onClick = { menu = false; onDelete() })
                     }
