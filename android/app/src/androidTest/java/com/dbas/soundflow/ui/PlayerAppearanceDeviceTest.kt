@@ -1,6 +1,7 @@
 package com.dbas.soundflow.ui
 
 import android.graphics.Bitmap
+import android.os.Build
 import android.view.View
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -100,26 +101,54 @@ class PlayerAppearanceDeviceTest {
             }
         } }
         fun assertBars(hidden: Boolean) {
-            compose.waitUntil(5000) {
-                var matched = false
-                InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                    val flags = view.context.activity()!!.window.decorView.systemUiVisibility
-                    val insets = ViewCompat.getRootWindowInsets(view)
-                    matched = ((flags and View.SYSTEM_UI_FLAG_FULLSCREEN != 0) == hidden &&
-                        (flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION != 0) == hidden && insets != null &&
-                        insets.isVisible(WindowInsetsCompat.Type.statusBars()) == !hidden &&
-                        insets.isVisible(WindowInsetsCompat.Type.navigationBars()) == !hidden)
+            var observed = "尚未读取窗口状态"
+            try {
+                compose.waitUntil(5000) {
+                    var matched = false
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                        val decor = view.context.activity()!!.window.decorView
+                        val flags = decor.systemUiVisibility
+                        val insets = ViewCompat.getRootWindowInsets(view)
+                        // Android 10 的 Insets 可见性由预留空间推算，稳定布局下不能代表隐藏状态。
+                        // 旧系统读取窗口实际采用的标记；Android 11+ 同时检查原生 Insets 可见性。
+                        val actualFlags = decor.windowSystemUiVisibility
+                        val statusVisible = if (Build.VERSION.SDK_INT >= 30)
+                            insets?.isVisible(WindowInsetsCompat.Type.statusBars())
+                        else actualFlags and View.SYSTEM_UI_FLAG_FULLSCREEN == 0
+                        val navigationVisible = if (Build.VERSION.SDK_INT >= 30)
+                            insets?.isVisible(WindowInsetsCompat.Type.navigationBars())
+                        else actualFlags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION == 0
+                        observed = "hidden=$hidden flags=$flags actualFlags=$actualFlags status=$statusVisible navigation=$navigationVisible"
+                        val requestMatches = Build.VERSION.SDK_INT >= 30 ||
+                            ((flags and View.SYSTEM_UI_FLAG_FULLSCREEN != 0) == hidden &&
+                            (flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION != 0) == hidden)
+                        matched = requestMatches && insets != null &&
+                            statusVisible == !hidden && navigationVisible == !hidden
+                    }
+                    matched
                 }
-                matched
+            } catch (failure: androidx.compose.ui.test.ComposeTimeoutException) {
+                throw AssertionError("系统栏状态不符：$observed", failure)
             }
         }
+        fun windowScreenshot(name: String) {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val folder = File(instrumentation.targetContext.filesDir, "parity-screenshots").apply { mkdirs() }
+            val bitmap = instrumentation.uiAutomation.takeScreenshot()
+            assertNotNull("必须取得包含系统栏的整屏截图", bitmap)
+            File(folder, "$name.png").outputStream().use { bitmap!!.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
         assertBars(false)
+        windowScreenshot("system-bars-light")
         compose.runOnIdle { dark = true }; assertBars(true)
+        windowScreenshot("system-bars-dark-fullscreen")
         compose.runOnIdle { dark = false }; assertBars(false)
+        windowScreenshot("system-bars-light-restored")
         compose.runOnIdle { dark = true }; assertBars(true)
         compose.onNodeWithContentDescription("收起播放器").performClick()
         compose.onNodeWithText("已收起播放器").assertIsDisplayed()
         assertBars(false)
+        windowScreenshot("system-bars-player-closed")
     }
 
     @Test fun widePlayerPlacesCoverBesideLyricsAndPreservesSeeking() {
