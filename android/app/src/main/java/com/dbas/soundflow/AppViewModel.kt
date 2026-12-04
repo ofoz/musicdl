@@ -144,6 +144,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val libraryMutex = Mutex()
     private var libraryEpoch = 0
     private var playbackJob: Job? = null
+    private var playbackRequest = 0
     private var preservedPreferences = runCatching {
         AppJson.decodeFromString<JsonObject>(preferences.getString("backup_preferences", "{}")!!)
     }.getOrDefault(JsonObject(emptyMap()))
@@ -212,7 +213,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (wasSyncing) viewModelScope.launch { runCatching { accountApi.cancelJob() } }
     }
 
-    fun cancelPreparingPlayback() { playbackJob?.cancel(); playbackLoading = false }
+    fun cancelPreparingPlayback() { playbackRequest++; playbackJob?.cancel(); playbackLoading = false }
 
     fun compactBackup(): String = SyncContent.compact(SyncPayload(_playlists.value.map { it.forBackup() }, preservedPreferences))
 
@@ -234,15 +235,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun playTracks(tracks: List<Track>, index: Int) {
         if (index !in tracks.indices) return
         playbackJob?.cancel()
+        val request = ++playbackRequest
         playbackJob = viewModelScope.launch {
             playbackLoading = true
             try {
                 val active = Api.activate(tracks)
+                if (request != playbackRequest) return@launch
                 player.playQueue(active, index)
                 showFullPlayer = true
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { notify(e.message ?: "播放失败，请重试") }
-            finally { playbackLoading = false }
+            finally { if (request == playbackRequest) playbackLoading = false }
         }
     }
 

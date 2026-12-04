@@ -19,6 +19,8 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this)
+            // 系统通知与蓝牙的“上一曲”始终切换曲目，播放超过三秒也不回到本曲开头。
+            .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA)

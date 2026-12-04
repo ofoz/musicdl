@@ -52,4 +52,8 @@ fun acceptAccountResult(job: AccountJob?, clearedAt: Long, blockedIds: Set<Strin
     job != null && job.id !in blockedIds && (job.id in startedIds || clearedAt == 0L || job.startedAt > clearedAt)
 
 /** 导出纯元数据，避免把过期的流地址、会话令牌及大段歌词带到另一台设备。 */
-fun Playlist.forBackup() = copy(tracks = tracks.map { it.copy(token = "", streamUrl = "", downloadUrl = "", lyric = "") })
+fun Playlist.forBackup() = copy(
+    // 网页的删除、重命名和抽卡按 id 操作；旧安卓歌单也必须补齐稳定标识。
+    id = id.ifBlank { if (sourceKey.isNotBlank()) "account_$sourceKey" else "pl_android_" + java.util.UUID.nameUUIDFromBytes(stableKey.toByteArray(Charsets.UTF_8)) },
+    tracks = tracks.map { it.copy(token = "", streamUrl = "", downloadUrl = "", lyric = "") }
+)

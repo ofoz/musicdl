@@ -175,7 +175,7 @@ fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Uni
             // 封面
             Box(
                 Modifier
-                    .size(48.dp)
+                    .size(40.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer)
             ) {
@@ -185,33 +185,19 @@ fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Uni
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    track.songName,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(track.songName, style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
-                Text(
-                    listOf(track.singers, track.sourceLabel).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(listOf(track.singers, track.sourceLabel).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (track.lossless) QualityBadge(track.qualityLabel.ifEmpty { "无损" })
+                    Text(track.duration, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-            Spacer(Modifier.width(8.dp))
-            if (track.lossless) {
-                QualityBadge(text = track.qualityLabel.ifEmpty { "无损" })
-                Spacer(Modifier.width(8.dp))
-            }
-            Text(
-                track.duration,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
             if (trailing != null) {
                 Spacer(Modifier.width(4.dp))
                 trailing()

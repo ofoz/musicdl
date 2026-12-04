@@ -164,7 +164,7 @@ private fun ChartTile(chart: MusicChart, selected: Boolean, modifier: Modifier, 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(colors.primary.copy(alpha = .7f)))
                 Spacer(Modifier.width(8.dp))
-                Text(chart.title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(chart.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Text(chart.subtitle, style = MaterialTheme.typography.labelMedium, maxLines = 1,
                 color = colors.onSurfaceVariant, overflow = TextOverflow.Ellipsis)

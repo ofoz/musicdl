@@ -66,7 +66,12 @@ class FeatureParityDeviceTest {
         compose.onNodeWithText("今天，听点什么").assertIsDisplayed().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
             val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
             action(results)
-            assertFalse("窄屏标题不能裁切：${results.single().size} / ${results.single().multiParagraph.width}", results.single().hasVisualOverflow)
+            val layout = results.single()
+            // maxLines=1 的段落测量宽度可大于实际文字，用字形边界验证可见内容。
+            assertEquals(1, layout.lineCount)
+            assertEquals(layout.layoutInput.text.length, layout.getLineEnd(0))
+            assertTrue("标题末字不能裁切", layout.getBoundingBox(layout.layoutInput.text.length - 1).right <= layout.size.width + 1)
+            assertTrue("标题首字不能裁切", layout.getBoundingBox(0).left >= 0)
         }
         compose.onNodeWithText("榜单来源").assertIsDisplayed()
         val title = compose.onNodeWithText("今天，听点什么").fetchSemanticsNode().boundsInRoot
@@ -83,6 +88,23 @@ class FeatureParityDeviceTest {
         compose.onNodeWithText("网络歌单").performClick().assertIsSelected()
         compose.onNodeWithText("关闭").performClick()
         compose.runOnIdle { assertFalse(vm.draw.open); assertFalse(vm.showFullPlayer) }
+    }
+
+    @Test fun playlistManagementUsesSameControlsInBothThemes() {
+        var dark by mutableStateOf(false)
+        compose.setContent { SoundFlowTheme(if (dark) "dark" else "light") {
+            Box(Modifier.width(320.dp).testTag("screen")) { PlaylistScreen(vm) }
+        } }
+        compose.onNodeWithText("跨设备同步与备份").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("导出备份").assertIsDisplayed()
+        screenshot("library-320-light")
+        compose.onNodeWithText("新建歌单").performScrollTo().performClick()
+        compose.onNodeWithText("歌单名称").performTextInput("原生操作测试")
+        compose.onNodeWithText("保存").performClick()
+        compose.waitUntil(5000) { vm.playlists.value.any { it.name == "原生操作测试" } }
+        compose.onNodeWithText("原生操作测试").performScrollTo().assertIsDisplayed()
+        compose.runOnIdle { dark = true }
+        screenshot("library-320-dark")
     }
 
     @Test fun favoriteRenameBackupAndClearSurvivePersistence() {

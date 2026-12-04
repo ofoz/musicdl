@@ -82,6 +82,9 @@ class LibraryActionsTest {
         assertEquals(song.favoriteKey(), exported.favoriteKey())
         assertEquals(original.tracks.single().coverUrl, exported.coverUrl)
         assertEquals("old", original.tracks.single().token)
+        assertTrue(original.forBackup().id.isNotBlank())
+        assertEquals(original.forBackup().id, original.forBackup().id)
+        assertNotEquals(Playlist("另一个歌单").forBackup().id, original.forBackup().id)
     }
 
     @Test fun partialWarningsDecodeActualServerField() {
