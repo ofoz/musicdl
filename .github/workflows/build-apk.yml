@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   push:
     branches: [feature/android-apk]
-    paths: ['android/**', 'musicdl/web/**', 'tests/test_sync_codes.py', 'tests/test_charts.py', 'tests/test_accounts.py', 'tests/test_playlist_backup.cjs', '.github/workflows/build-apk.yml']
+    paths: ['android/**', 'musicdl/web/**', 'tests/test_sync_codes.py', 'tests/test_charts.py', 'tests/test_accounts.py', 'tests/test_playlist_backup.cjs', 'tests/test_sync_countdown.cjs', '.github/workflows/build-apk.yml']
   workflow_dispatch:
 
 jobs:
@@ -41,7 +41,7 @@ jobs:
           node --check musicdl/web/static/app.js
           node --check musicdl/web/static/accounts.js
           node --check musicdl/web/static/account-handoff.js
-          node --test tests/test_playlist_backup.cjs
+          node --test tests/test_playlist_backup.cjs tests/test_sync_countdown.cjs
           node --test tests/test_media_session.cjs
           node --test tests/test_account_handoff.cjs tests/test_account_login_ui.cjs
 

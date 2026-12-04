@@ -449,6 +449,18 @@ html.dark .text-emerald-700\/80 {
   color: #6ee7b7 !important;
 }
 
+/* 同步码使用弹窗现有的深灰层次，避免整块绿色光晕与主面板分离。 */
+html.dark #syncCodePanel {
+  background-color: var(--dk-bg) !important;
+  border-color: var(--dk-border) !important;
+}
+html.dark #syncCodePanel > .text-emerald-800 {
+  color: var(--dk-text-2) !important;
+}
+html.dark #syncCodeValue {
+  color: var(--dk-text) !important;
+}
+
 html.dark .text-emerald-600,
 html.dark .text-emerald-600\/70 {
   color: #34d399 !important;

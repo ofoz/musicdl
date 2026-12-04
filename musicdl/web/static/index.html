@@ -27,7 +27,7 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=20261204_chart_flat">
+  <link rel="stylesheet" href="/static/style.css?v=20261204_sync_panel">
   <link rel="stylesheet" href="/static/random-playlist.css?v=20261204_buttons3">
   <link rel="stylesheet" href="/static/buttons.css?v=20261204_transparent_brand">
 </head>
@@ -707,8 +707,9 @@
       <div id="syncCodePanel" class="hidden w-full rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-center">
         <p class="text-xs font-medium text-emerald-800">在另一台设备输入六位同步码</p>
         <p id="syncCodeValue" class="py-3 font-mono text-4xl font-bold tracking-[0.25em] text-emerald-700" aria-live="polite"></p>
-        <button id="copySyncCodeBtn" class="soft-action" type="button">复制同步码</button>
-        <p class="mt-2 text-[11px] text-slate-500">有效期 15 分钟，导入后歌单保存在接收设备</p>
+        <button id="regenerateSyncCodeBtn" class="soft-action" type="button">重新生成</button>
+        <p id="syncCodeCountdown" class="mt-2 text-xs tabular-nums text-emerald-800" role="timer" aria-live="off" aria-atomic="true"></p>
+        <p class="mt-2 text-[11px] text-slate-500">导入后歌单保存在接收设备</p>
       </div>
 
       <!-- 二维码画布容器 -->
@@ -720,18 +721,14 @@
 
       <div class="text-center space-y-1">
         <p id="qrExportSummaryText" class="text-xs font-semibold text-slate-700">正在生成配置数据...</p>
-        <p id="qrExportSubText" class="text-[11px] text-slate-400">手机相机或微信扫码打开，秒级自动合并歌单</p>
+        <p id="qrExportSubText" class="text-[11px] text-slate-400">扫描二维码或输入同步码同步歌单。</p>
       </div>
 
       <!-- 操作按钮群 -->
-      <div class="w-full grid grid-cols-2 gap-2 pt-1">
+      <div class="w-full flex flex-col gap-2 pt-1">
         <button id="downloadQrImgBtn" class="soft-action w-full flex items-center justify-center">
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
           <span>保存图片</span>
-        </button>
-        <button id="copyQrCodeTextBtn" class="soft-action w-full flex items-center justify-center" title="复制包含同步码的直接访问链接">
-          <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"/></svg>
-          <span>复制同步链接</span>
         </button>
       </div>
     </div>
@@ -1060,7 +1057,7 @@
   <audio id="audioElement" preload="none"></audio>
   <script src="/static/libs/qrcode.min.js"></script>
   <script src="/static/libs/jsQR.min.js"></script>
-  <script src="/static/app.js?v=20261204_buttons3"></script>
+  <script src="/static/app.js?v=20261204_sync_countdown"></script>
   <script src="/static/random-playlist.js?v=20261204_theme2"></script>
   <script src="/static/account-handoff.js?v=20261202_qishui6"></script>
   <script src="/static/accounts.js?v=20261204_session1"></script>

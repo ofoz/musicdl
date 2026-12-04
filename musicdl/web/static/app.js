@@ -298,10 +298,10 @@ const qrExportSubText = document.getElementById('qrExportSubText');
 const qrExportNetBadge = document.getElementById('qrExportNetBadge');
 const qrExportNetBadgeText = document.getElementById('qrExportNetBadgeText');
 const downloadQrImgBtn = document.getElementById('downloadQrImgBtn');
-const copyQrCodeTextBtn = document.getElementById('copyQrCodeTextBtn');
 const syncCodePanel = document.getElementById('syncCodePanel');
 const syncCodeValue = document.getElementById('syncCodeValue');
-const copySyncCodeBtn = document.getElementById('copySyncCodeBtn');
+const regenerateSyncCodeBtn = document.getElementById('regenerateSyncCodeBtn');
+const syncCodeCountdown = document.getElementById('syncCodeCountdown');
 const syncCodeInput = document.getElementById('syncCodeInput');
 const syncCodeForm = document.getElementById('syncCodeForm');
 const importSyncCodeBtn = document.getElementById('importSyncCodeBtn');
@@ -4249,6 +4249,56 @@ const QR_CONFIG_PREFIX = 'SF1:';
 let currentQrInstance = null;
 let scanVideoStream = null;
 let scanAnimationReq = null;
+let syncCodeCountdownTimer = null;
+let syncCodeExpiresAt = 0;
+let qrExportRequestId = 0;
+
+function setSyncExportActionsEnabled(enabled) {
+  const ready = enabled && Boolean(qrExportModal.dataset.qrText);
+  if (downloadQrImgBtn) downloadQrImgBtn.disabled = !ready;
+}
+
+function stopSyncCodeCountdown() {
+  if (syncCodeCountdownTimer !== null) clearInterval(syncCodeCountdownTimer);
+  syncCodeCountdownTimer = null;
+}
+
+function resetSyncCodeCountdown() {
+  stopSyncCodeCountdown();
+  syncCodeExpiresAt = 0;
+  if (syncCodeCountdown) syncCodeCountdown.textContent = '';
+}
+
+function updateSyncCodeCountdown() {
+  if (!syncCodeExpiresAt) return;
+  // 按截止时间计算，浏览器后台节流或休眠后也不会把有效期延长。
+  const remaining = Math.max(0, Math.ceil((syncCodeExpiresAt - Date.now()) / 1000));
+  if (remaining > 0) {
+    if (syncCodeCountdown) syncCodeCountdown.textContent = `剩余 ${Math.floor(remaining / 60)} 分 ${remaining % 60} 秒`;
+    return;
+  }
+  stopSyncCodeCountdown();
+  if (syncCodeCountdown) syncCodeCountdown.textContent = '同步码已过期，请重新生成';
+  if (syncCodeValue) syncCodeValue.textContent = '已过期';
+  delete qrExportModal.dataset.syncCode;
+  delete qrExportModal.dataset.qrText;
+  setSyncExportActionsEnabled(false);
+  qrExportCanvasWrapper.innerHTML = '<div class="p-4 text-center text-xs text-slate-500">同步二维码已过期，请重新生成</div>';
+  qrExportSummaryText.innerText = '同步码已过期，请重新生成';
+  currentQrInstance = null;
+}
+
+function startSyncCodeCountdown(expiresIn) {
+  resetSyncCodeCountdown();
+  const lifetime = typeof expiresIn === 'number' && Number.isFinite(expiresIn) && expiresIn >= 0 ? expiresIn : 900;
+  syncCodeExpiresAt = Date.now() + lifetime * 1000;
+  updateSyncCodeCountdown();
+  if (syncCodeExpiresAt > Date.now()) syncCodeCountdownTimer = setInterval(updateSyncCodeCountdown, 1000);
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (!qrExportModal.classList.contains('hidden')) updateSyncCodeCountdown();
+});
 
 function getFullBackupPayload() {
   const playlists = getMyPlaylists();
@@ -4269,12 +4319,19 @@ async function showQrExportModal() {
   }
   const playlists = getMyPlaylists();
   const totalTracks = playlists.reduce((acc, p) => acc + (p.tracks ? p.tracks.length : 0), 0);
+  const requestId = ++qrExportRequestId;
+  resetSyncCodeCountdown();
 
   if (qrExportNetBadge) qrExportNetBadge.classList.add('hidden');
   qrExportSummaryText.innerText = '正在生成同步码...';
+  if (qrExportSubText) qrExportSubText.innerText = '扫描二维码或输入同步码同步歌单。';
   if (syncCodePanel) syncCodePanel.classList.add('hidden');
   if (syncCodeValue) syncCodeValue.textContent = '';
   delete qrExportModal.dataset.syncCode;
+  delete qrExportModal.dataset.qrText;
+  setSyncExportActionsEnabled(false);
+  if (regenerateSyncCodeBtn) regenerateSyncCodeBtn.disabled = true;
+  currentQrInstance = null;
   qrExportCanvasWrapper.innerHTML = '<div class="flex items-center justify-center h-full text-xs text-slate-400">正在生成二维码...</div>';
   qrExportModal.classList.remove('hidden');
 
@@ -4286,6 +4343,7 @@ async function showQrExportModal() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
+    if (requestId !== qrExportRequestId || qrExportModal.classList.contains('hidden')) return;
 
     if (res && res.success && res.token && res.sync_url) {
       if (/^[0-9]{6}$/.test(res.sync_code || '')) {
@@ -4315,15 +4373,24 @@ async function showQrExportModal() {
       }
 
       if (qrExportSubText) {
-        qrExportSubText.innerText = res.sub_text || '手机相机或微信扫码打开，秒级自动合并歌单';
+        qrExportSubText.innerText = '扫描二维码或输入同步码同步歌单。';
       }
 
       qrExportSummaryText.innerText = `已生成同步码（收录 ${playlists.length} 个歌单，共 ${totalTracks} 首歌）`;
       qrExportModal.dataset.qrText = res.sync_url;
+      setSyncExportActionsEnabled(true);
+      startSyncCodeCountdown(res.expires_in);
     } else {
       throw new Error(res.error || '创建同步码失败');
     }
   } catch (err) {
+    if (requestId !== qrExportRequestId || qrExportModal.classList.contains('hidden')) return;
+    resetSyncCodeCountdown();
+    delete qrExportModal.dataset.syncCode;
+    delete qrExportModal.dataset.qrText;
+    if (syncCodePanel) syncCodePanel.classList.add('hidden');
+    if (syncCodeValue) syncCodeValue.textContent = '';
+    setSyncExportActionsEnabled(false);
     console.warn('Sync relay failed, fallback to local packing:', err);
     if (qrExportNetBadge && qrExportNetBadgeText) {
       qrExportNetBadge.classList.remove('hidden');
@@ -4345,10 +4412,13 @@ async function showQrExportModal() {
       });
       qrExportSummaryText.innerText = `离线模式：已打包 ${playlists.length} 个歌单（${totalTracks} 首歌）`;
       qrExportModal.dataset.qrText = qrDataText;
+      setSyncExportActionsEnabled(true);
     } catch (e2) {
       qrExportCanvasWrapper.innerHTML = '<div class="p-4 text-center text-xs text-rose-500">无法连接服务端同步通道，且离线数据超出上限。建议使用【文件导出】。</div>';
       qrExportSummaryText.innerText = '生成失败';
     }
+  } finally {
+    if (requestId === qrExportRequestId && regenerateSyncCodeBtn) regenerateSyncCodeBtn.disabled = false;
   }
 }
 
@@ -4379,6 +4449,11 @@ function packCompactQrData() {
 }
 
 function closeQrExportModal() {
+  qrExportRequestId++;
+  resetSyncCodeCountdown();
+  delete qrExportModal.dataset.syncCode;
+  delete qrExportModal.dataset.qrText;
+  setSyncExportActionsEnabled(false);
   qrExportModal.classList.add('hidden');
   qrExportCanvasWrapper.innerHTML = '';
   currentQrInstance = null;
@@ -4386,9 +4461,12 @@ function closeQrExportModal() {
 
 if (exportQrConfigBtn) exportQrConfigBtn.onclick = showQrExportModal;
 if (closeQrExportModalBtn) closeQrExportModalBtn.onclick = closeQrExportModal;
+if (regenerateSyncCodeBtn) regenerateSyncCodeBtn.onclick = showQrExportModal;
 
 if (downloadQrImgBtn) {
   downloadQrImgBtn.onclick = () => {
+    updateSyncCodeCountdown();
+    if (downloadQrImgBtn.disabled) return;
     const canvas = qrExportCanvasWrapper.querySelector('canvas');
     const img = qrExportCanvasWrapper.querySelector('img');
     let dataUrl = '';
@@ -4411,32 +4489,7 @@ if (downloadQrImgBtn) {
   };
 }
 
-if (copyQrCodeTextBtn) {
-  copyQrCodeTextBtn.onclick = () => {
-    const text = qrExportModal.dataset.qrText;
-    if (!text) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(() => {
-        showToast('已复制同步链接至剪贴板');
-      }).catch(() => fallbackCopy(text));
-    } else {
-      fallbackCopy(text);
-    }
-  };
-}
-
 // 数字码路径不申请摄像头权限；旧二维码和链接继续兼容。
-if (copySyncCodeBtn) copySyncCodeBtn.onclick = async () => {
-  const code = qrExportModal.dataset.syncCode;
-  if (!code) return;
-  try {
-    await navigator.clipboard.writeText(code);
-    showToast('已复制同步码');
-  } catch (_) {
-    fallbackCopy(code);
-  }
-};
-
 if (syncCodeInput) syncCodeInput.addEventListener('input', () => {
   syncCodeInput.value = syncCodeInput.value.replace(/[^0-9]/g, '').slice(0, 6);
 });
