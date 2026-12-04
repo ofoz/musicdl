@@ -36,11 +36,9 @@ textarea {
 }
 .chart-card__subtitle { color: #64786e; }
 .chart-card__meta { color: #6b7f75; }
-.chart-card[aria-pressed="true"] .chart-card__meta { color: #356452; }
 html.dark .chart-card__title::before { background: #75b39a; }
 html.dark .chart-card__subtitle { color: var(--dk-text-3); }
 html.dark .chart-card__meta { color: #9eb4a8; }
-html.dark .chart-card[aria-pressed="true"] .chart-card__meta { color: #bfd7ca; }
 
 html.dark #accountSyncPanel > summary { color: #b6e3cb; }
 .account-platform-tabs {

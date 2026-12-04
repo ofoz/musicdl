@@ -55,7 +55,7 @@ html.dark {
 .soft-action:active:not(:disabled):not([aria-disabled="true"]) {
   background: var(--action-active);
 }
-.soft-action:is([aria-pressed="true"], [aria-selected="true"]) {
+.soft-action:not(.chart-card):is([aria-pressed="true"], [aria-selected="true"]) {
   border-color: var(--action-selected-border);
   background: var(--action-selected);
 }
@@ -76,7 +76,13 @@ html.dark {
 .soft-action.soft-action--icon { width: 32px; padding: 0; flex-shrink: 0; }
 .soft-action.soft-action--large-icon { width: 48px; height: 48px; }
 .soft-action.soft-action--brand { height: auto; padding: 2px; }
-.soft-action.soft-action--borderless { border: 0; }
+.soft-action.soft-action--borderless {
+  border: 0;
+  --action-bg: transparent;
+  --action-hover: transparent;
+  --action-active: transparent;
+  --action-selected: transparent;
+}
 
 /* 卡片和歌曲行仍使用同一套配色、边框与圆角，仅放宽内容尺寸。 */
 .soft-action.soft-action--card {
@@ -92,6 +98,10 @@ html.dark {
 }
 .soft-action--row:not(.hidden):not([hidden]) { justify-content: flex-start; gap: 12px; }
 .chart-card.soft-action:not(.hidden):not([hidden]) { display: block; }
+/* 榜单歌曲行展示在面板本底上，不复用普通按钮的渐变背景。 */
+#chartTracks .soft-action--row { background: transparent; }
+#chartTracks .soft-action--row:hover { background: var(--action-hover); }
+#chartTracks .soft-action--row:active { background: var(--action-active); }
 .playlist-draw__sources .soft-action--card:not([hidden]) {
   flex-direction: column;
   align-items: flex-start;
