@@ -523,7 +523,7 @@ private fun ImportCard(
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(value = link, onValueChange = onLinkChange, modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("粘贴网易云 / QQ / 酷狗歌单链接") }, singleLine = true)
+                placeholder = { Text("粘贴歌单分享链接") }, singleLine = true)
             OutlinedTextField(value = customName, onValueChange = { customName = it.take(40) }, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("歌单名称（可选）") }, singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -569,7 +569,7 @@ private fun PlaylistCard(
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (playlist.status == "parsing") "正在后台导入…"
                         else if (playlist.status == "error") playlist.errorMsg.ifBlank { "导入失败，请重试" }
@@ -588,7 +588,7 @@ private fun PlaylistCard(
                 SoftIconButton(onClick = onPlay, enabled = playlist.status == "ready" && playlist.tracks.isNotEmpty()) {
                     Icon(
                         Icons.Rounded.PlayArrow, "播放全部",
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = androidx.compose.material3.LocalContentColor.current
                     )
                 }
                 var menu by remember { mutableStateOf(false) }
