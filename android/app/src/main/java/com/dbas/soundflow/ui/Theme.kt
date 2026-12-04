@@ -64,7 +64,7 @@ private fun webColorScheme(p: WebColors): ColorScheme {
         surface = p.panel, onSurface = p.text,
         surfaceVariant = p.input, onSurfaceVariant = p.muted,
         surfaceContainer = p.panel, surfaceContainerHigh = p.panel,
-        surfaceContainerHighest = p.input, surfaceContainerLow = p.panel,
+        surfaceContainerHighest = p.panel, surfaceContainerLow = p.panel,
         surfaceContainerLowest = p.page, surfaceBright = p.elevated, surfaceDim = p.page,
         surfaceTint = Color.Transparent, outline = p.border, outlineVariant = p.border,
         error = error, onError = if (p.dark) Color(0xFF4C0519) else Color.White,

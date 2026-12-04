@@ -2,6 +2,8 @@ package com.dbas.soundflow.ui
 
 import android.graphics.Bitmap
 import android.view.View
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -73,6 +75,9 @@ class PlayerAppearanceDeviceTest {
         compose.onNodeWithContentDescription("上一首").performClick()
         compose.onNodeWithContentDescription("播放/暂停").performClick()
         assertEquals(1, next); assertEquals(1, previous); assertEquals(1, toggled)
+        val lyricArea = compose.onNodeWithTag("player-lyrics").fetchSemanticsNode().boundsInRoot
+        val activeLine = compose.onNode(isSelected() and hasText(track.songName)).fetchSemanticsNode().boundsInRoot
+        assertTrue("当前歌词应在歌词区域中央", kotlin.math.abs(activeLine.center.y - lyricArea.center.y) < lyricArea.height * .15f)
         screenshot("player-320-light")
         compose.onNodeWithContentDescription("测试切换主题").performClick()
         compose.onNodeWithTag("player-cover").assertDoesNotExist()
@@ -99,8 +104,11 @@ class PlayerAppearanceDeviceTest {
                 var matched = false
                 InstrumentationRegistry.getInstrumentation().runOnMainSync {
                     val flags = view.context.activity()!!.window.decorView.systemUiVisibility
+                    val insets = ViewCompat.getRootWindowInsets(view)
                     matched = ((flags and View.SYSTEM_UI_FLAG_FULLSCREEN != 0) == hidden &&
-                        (flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION != 0) == hidden)
+                        (flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION != 0) == hidden && insets != null &&
+                        insets.isVisible(WindowInsetsCompat.Type.statusBars()) == !hidden &&
+                        insets.isVisible(WindowInsetsCompat.Type.navigationBars()) == !hidden)
                 }
                 matched
             }
@@ -115,9 +123,10 @@ class PlayerAppearanceDeviceTest {
     }
 
     @Test fun widePlayerPlacesCoverBesideLyricsAndPreservesSeeking() {
+        var dark by mutableStateOf(false)
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(.5f)) {
-                SoundFlowTheme("light") {
+                SoundFlowTheme(if (dark) "dark" else "light") {
                     Box(Modifier.size(700.dp, 360.dp).testTag("screen")) { Player() }
                 }
             }
@@ -128,5 +137,9 @@ class PlayerAppearanceDeviceTest {
         compose.onNodeWithContentDescription("播放进度").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(.5f) }
         compose.runOnIdle { assertEquals(90000L, seek) }
         screenshot("player-700-landscape-light")
+        compose.runOnIdle { dark = true }
+        compose.onNodeWithTag("player-cover").assertDoesNotExist()
+        compose.onNodeWithTag("player-spatial-lyrics").assertIsDisplayed()
+        screenshot("player-700-landscape-dark")
     }
 }

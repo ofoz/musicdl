@@ -62,9 +62,10 @@ fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onRetry: () -> 
     val current = document.indexAt(positionMs)
     LaunchedEffect(isDragged) { if (isDragged) follow = false }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("player-lyrics")) {
-        val anchor = with(LocalDensity.current) { (maxHeight / 2 - 22.dp).roundToPx() }
+        // 上下内容留白已经提供半屏偏移，不能再减半屏，否则开头歌词会被夹在底部。
+        val anchor = with(LocalDensity.current) { 22.dp.roundToPx() }
         LaunchedEffect(document, current, follow, isDragged, anchor) {
-            if (document.timed && follow && !isDragged) listState.animateScrollToItem(current.coerceAtLeast(0), -anchor)
+            if (document.timed && follow && !isDragged) listState.animateScrollToItem(current.coerceAtLeast(0), anchor)
         }
         LazyColumn(state = listState,
             modifier = Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
@@ -96,7 +97,7 @@ fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onRetry: () -> 
 private fun SpatialLyrics(document: Lyrics, current: Int, onSeek: (Long) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().clipToBounds().testTag("player-spatial-lyrics")) {
         val columns = if (maxWidth < 400.dp) 2 else if (maxWidth < 650.dp) 3 else 4
-        val rows = (maxHeight.value / 100).toInt().coerceIn(3, 7)
+        val rows = (maxHeight.value / 100).toInt().coerceIn(2, 7)
         val cells = columns * rows
         val order = remember(cells, document) { (0 until cells).shuffled(Random(document.lines.size)) }
         val cellWidth = maxWidth / columns
@@ -120,8 +121,9 @@ private fun SpatialLyrics(document: Lyrics, current: Int, onSeek: (Long) -> Unit
                     .size(cellWidth, cellHeight).zIndex(if (active) 1f else 0f), contentAlignment = Alignment.Center) {
                     Text(line.text, Modifier.fillMaxWidth().graphicsLayer { rotationZ = angle; scaleX = scale; scaleY = scale }
                         .semantics { selected = active }.clickable { onSeek(line.timeMs) }.padding(6.dp),
-                        fontSize = if (line.text.length > 24) 13.sp else if (active) 18.sp else 14.sp,
-                        lineHeight = if (active) 27.sp else 22.sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        fontSize = minOf(if (line.text.length > 24) 13f else if (active) 18f else 14f,
+                            (cellHeight.value - 12) / 3 / 1.5f).coerceAtLeast(10f).sp,
+                        lineHeight = minOf(if (active) 27f else 22f, (cellHeight.value - 12) / 3).coerceAtLeast(15f).sp, maxLines = 3, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Normal, color = color,
                         style = MaterialTheme.typography.bodyMedium.copy(shadow = if (active) Shadow(Color(0x7A9CA8B8), Offset(0f, 1.5f), 2f) else null),
                         textAlign = TextAlign.Center)
