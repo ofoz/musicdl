@@ -133,7 +133,8 @@ internal fun PlayerContent(
         else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             if (dark) listOf(Color(0x9904080B), Color(0x6104080B), Color(0xDB04080B))
             else listOf(Color.White.copy(alpha = .55f), Color.Transparent))))
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        // 夜间只避让刘海；系统栏临时唤出时不挤压歌词舞台。
+        Column(Modifier.fillMaxSize().then(if (dark) Modifier.displayCutoutPadding() else Modifier.safeDrawingPadding())) {
             Row(Modifier.fillMaxWidth().alpha(chromeAlpha).background(glass).padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SoftIconButton(onClick = onClose) { Icon(Icons.Rounded.KeyboardArrowDown, "收起播放器") }
