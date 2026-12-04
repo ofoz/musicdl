@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 from cryptography.fernet import Fernet
 from flask import Blueprint, jsonify, request
 
-PLATFORMS = {'netease': '网易云音乐', 'qq': 'QQ 音乐', 'kugou': '酷狗音乐', 'qishui': '汽水音乐'}
+PLATFORMS = {'netease': '网易云音乐', 'qq': 'QQ 音乐', 'qishui': '汽水音乐', 'kugou': '酷狗音乐'}
 SOURCES = {'netease': 'NeteaseMusicClient', 'qq': 'QQMusicClient', 'kugou': 'KugouMusicClient', 'qishui': 'SodaMusicClient'}
 COOKIE = 'sf_account_session'
 SESSION_SECONDS = 180 * 86400
