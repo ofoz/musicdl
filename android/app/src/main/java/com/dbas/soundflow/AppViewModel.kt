@@ -6,6 +6,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.dbas.soundflow.data.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonObject
 import com.dbas.soundflow.data.Api
 import com.dbas.soundflow.data.AccountApi
 import com.dbas.soundflow.data.AccountJob
@@ -116,12 +121,164 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showFullPlayer by mutableStateOf(false)
         private set
 
+    private val preferences = app.getSharedPreferences("soundflow_preferences", 0)
+    var theme by mutableStateOf(preferences.getString("theme", "system") ?: "system")
+        private set
+    var drawSound by mutableStateOf(preferences.getBoolean("draw_sound", true))
+        private set
+    var playlistSort by mutableStateOf(runCatching { PlaylistSort.valueOf(preferences.getString("sort", "DEFAULT")!!) }.getOrDefault(PlaylistSort.DEFAULT))
+        private set
+    var sources by mutableStateOf<List<Source>>(emptyList())
+        private set
+    var selectedSources by mutableStateOf(preferences.getStringSet("sources", emptySet())!!.toSet())
+        private set
+    var favoriteTarget by mutableStateOf<Track?>(null)
+    var playbackLoading by mutableStateOf(false)
+        private set
+    var exportResult by mutableStateOf<SyncCreateResponse?>(null)
+        private set
+    var exportLoading by mutableStateOf(false)
+        private set
+    var exportExpiresAt by mutableStateOf(0L)
+        private set
+    private val libraryMutex = Mutex()
+    private var libraryEpoch = 0
+    private var playbackJob: Job? = null
+    private var preservedPreferences = runCatching {
+        AppJson.decodeFromString<JsonObject>(preferences.getString("backup_preferences", "{}")!!)
+    }.getOrDefault(JsonObject(emptyMap()))
+
+    fun setTheme(value: String) { theme = value; preferences.edit().putString("theme", value).apply() }
+    fun toggleDrawSound() { drawSound = !drawSound; preferences.edit().putBoolean("draw_sound", drawSound).apply() }
+    fun setSort(value: PlaylistSort) { playlistSort = value; preferences.edit().putString("sort", value.name).apply() }
+    fun selectSources(value: Set<String>) { selectedSources = value; preferences.edit().putStringSet("sources", value).apply() }
+    fun notify(message: String) { _syncMessage.value = message }
+
+    private suspend fun changeLibrary(epoch: Int = libraryEpoch, change: (List<Playlist>) -> List<Playlist>) {
+        libraryMutex.withLock {
+            if (epoch != libraryEpoch) return
+            _playlists.value = withContext(Dispatchers.IO) {
+                change(store.load()).also { store.save(it) }
+            }
+        }
+    }
+
+    private fun editLibrary(change: (List<Playlist>) -> List<Playlist>) {
+        val epoch = libraryEpoch
+        viewModelScope.launch {
+            try { changeLibrary(epoch, change) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notify(e.message ?: "歌单保存失败，请重试") }
+        }
+    }
+
+    fun createPlaylist(name: String, track: Track? = null) = editLibrary { current ->
+        val clean = name.trim()
+        require(clean.isNotEmpty() && clean.length <= 40) { "歌单名称需为 1～40 个字" }
+        require(current.none { it.sourceKey.isBlank() && it.name == clean }) { "已有同名本地歌单" }
+        listOf(Playlist(clean, tracks = listOfNotNull(track), id = "pl_" + java.util.UUID.randomUUID(), hasCustomName = true)) + current
+    }
+    fun renamePlaylist(key: String, name: String) = editLibrary { com.dbas.soundflow.data.renamePlaylist(it, key, name) }
+    fun toggleFavorite(track: Track) = editLibrary { com.dbas.soundflow.data.toggleFavorite(it, track) }
+    fun toggleInPlaylist(key: String, track: Track) = editLibrary { lists -> lists.map { playlist ->
+        if (playlist.stableKey != key || playlist.sourceKey.isNotBlank()) playlist else {
+            val exists = playlist.tracks.any { it.favoriteKey() == track.favoriteKey() }
+            playlist.copy(tracks = if (exists) playlist.tracks.filter { it.favoriteKey() != track.favoriteKey() } else playlist.tracks + track)
+        }
+    } }
+
+    fun clearPlaylists() {
+        ++libraryEpoch
+        parseJob?.cancel()
+        _parseResult.value = null
+        closeDraw()
+        accountSyncJob?.cancel()
+        val oldJob = _accountUi.value.job
+        val blocked = preferences.getStringSet("blocked_jobs", emptySet()).orEmpty() + listOfNotNull(oldJob?.id)
+        preferences.edit().putLong("cleared_at", System.currentTimeMillis() / 1000).putStringSet("blocked_jobs", blocked).commit()
+        val wasSyncing = _accountUi.value.syncing
+        _accountUi.value = _accountUi.value.copy(syncing = false, job = null, message = "本机歌单已清空，平台登录和服务端快照保留")
+        editLibrary { emptyList() }
+        if (wasSyncing) viewModelScope.launch { runCatching { accountApi.cancelJob() } }
+    }
+
+    fun cancelPreparingPlayback() { playbackJob?.cancel(); playbackLoading = false }
+
+    fun backupJson(): String = AppJson.encodeToString(SyncPayload(_playlists.value, preservedPreferences))
+    fun createSyncCode() {
+        if (exportLoading) return
+        exportResult = null; exportLoading = true
+        viewModelScope.launch {
+            try {
+                exportResult = Api.syncCreate(SyncPayload(_playlists.value, preservedPreferences))
+                exportExpiresAt = System.currentTimeMillis() + exportResult!!.expiresIn * 1000L
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notify(e.message ?: "同步码生成失败") }
+            finally { exportLoading = false }
+        }
+    }
+
+    /** 备份与收藏只存元数据，播放前向服务端重新注册，避免旧令牌失效。 */
+    private fun playTracks(tracks: List<Track>, index: Int) {
+        if (index !in tracks.indices) return
+        playbackJob?.cancel()
+        playbackJob = viewModelScope.launch {
+            playbackLoading = true
+            try {
+                val active = Api.activate(tracks)
+                player.playQueue(active, index)
+                showFullPlayer = true
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notify(e.message ?: "播放失败，请重试") }
+            finally { playbackLoading = false }
+        }
+    }
+
+    data class DrawState(
+        val open: Boolean = false, val network: Boolean = false, val phase: String = "choose",
+        val deck: List<Playlist> = emptyList(), val winner: Playlist? = null, val message: String = ""
+    )
+    var draw by mutableStateOf(DrawState())
+        private set
+    private var drawJob: Job? = null
+    fun openDraw() { closeDraw(); draw = DrawState(open = true) }
+    fun closeDraw() { drawJob?.cancel(); draw = DrawState() }
+    fun selectDrawSource(network: Boolean) { drawJob?.cancel(); draw = DrawState(open = true, network = network) }
+    fun startDraw() {
+        drawJob?.cancel()
+        val network = PlaylistDraw.useNetwork(draw.network, _playlists.value)
+        draw = draw.copy(phase = "loading", message = if (!draw.network && network) "我的歌单为空，自动为你抽取网络歌单" else "正在准备封面…")
+        drawJob = viewModelScope.launch {
+            try {
+                val pool = if (network) Api.discover() else PlaylistDraw.playable(_playlists.value)
+                val winner = PlaylistDraw.choose(pool)
+                draw = draw.copy(phase = "shuffle", deck = PlaylistDraw.deck(pool, winner), winner = winner)
+                delay(2800)
+                draw = draw.copy(phase = "reveal", message = "抽中了《${winner.name}》")
+                val selected = if (network) Api.discoveryDetail(winner.id) else
+                    _playlists.value.firstOrNull { it.stableKey == winner.stableKey } ?: error("这张歌单已被移除")
+                require(selected.tracks.isNotEmpty()) { "这张歌单暂无可播放曲目，请重新抽取" }
+                val active = Api.activate(selected.tracks)
+                delay(1400)
+                player.playQueue(active, 0)
+                draw = DrawState()
+                showFullPlayer = true
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { draw = draw.copy(phase = "error", message = e.message ?: "抽取失败，请重试") }
+        }
+    }
+
     private var searchJob: Job? = null
     private var searchId = 0
+    private var parseJob: Job? = null
 
     init {
         _playlists.value = store.load()
         loadCharts()
+        viewModelScope.launch {
+            sources = Api.sources()
+            if (!preferences.contains("sources")) selectSources(sources.filter { it.isDefault }.map { it.id }.toSet())
+        }
         viewModelScope.launch {
             player.state.map { it.currentTrack }.distinctUntilChanged().collect { track ->
                 loadLyrics(track)
@@ -216,12 +373,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun playFromChart(index: Int) {
         val tracks = _chartState.value.detail?.tracks.orEmpty()
         if (index !in tracks.indices) return
-        player.playQueue(tracks, index)
-        showFullPlayer = true
+        playTracks(tracks, index)
     }
 
     fun openFullPlayer() { showFullPlayer = true }
     fun closeFullPlayer() { showFullPlayer = false }
+
+    fun stopSearch() { searchJob?.cancel(); searchId++; _searchState.value = SearchState.Finished(_searchResults.value.size) }
 
     fun search(keyword: String) {
         searchJob?.cancel()
@@ -231,10 +389,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _searchState.value = SearchState.Idle
             return
         }
+        if (selectedSources.isEmpty()) {
+            _searchState.value = SearchState.Error("请至少选择一个搜索音源")
+            return
+        }
         _searchState.value = SearchState.Searching
         searchJob = viewModelScope.launch {
             var count = 0
-            Api.searchStream(keyword.trim()).collect { event ->
+            Api.searchStream(keyword.trim(), selectedSources.toList()).collect { event ->
                 if (id != searchId) return@collect // 已被更新的搜索取代，丢弃过期事件
                 when (event) {
                     is Api.SseEvent.Result -> {
@@ -256,34 +418,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** 播放搜索结果 */
     fun playFromSearch(index: Int) {
-        player.playQueue(_searchResults.value, index)
-        showFullPlayer = true
+        playTracks(_searchResults.value, index)
     }
 
     /** 播放歌单 */
     fun playFromPlaylist(playlist: Playlist, index: Int) {
-        player.playQueue(playlist.tracks, index)
-        showFullPlayer = true
+        playTracks(playlist.tracks, index)
     }
 
     fun parseAndPreview(url: String) {
         if (url.isBlank()) return
-        viewModelScope.launch {
+        parseJob?.cancel()
+        parseJob = viewModelScope.launch {
             _parseLoading.value = true
             _parseResult.value = null
-            _parseResult.value = Api.parsePlaylist(url.trim())
-            _parseLoading.value = false
+            try { _parseResult.value = Api.parsePlaylist(url.trim()) }
+            finally { _parseLoading.value = false }
         }
     }
 
     fun saveParsedPlaylist() {
         val result = _parseResult.value ?: return
         if (result.tracks.isEmpty()) return
+        val epoch = libraryEpoch
         viewModelScope.launch {
             try {
-                _playlists.value = withContext(Dispatchers.IO) {
-                    store.upsert(Playlist(name = result.title.ifEmpty { "未命名歌单" }, tracks = result.tracks))
-                }
+                changeLibrary(epoch) { mergePlaylists(it, listOf(Playlist(name = result.title.ifEmpty { "未命名歌单" },
+                    tracks = result.tracks, source = result.source, sourceLabel = result.sourceLabel)), replaceLocal = true) }
             } catch (_: Exception) {
                 _syncMessage.value = "歌单保存失败，请重试"
                 return@launch
@@ -293,25 +454,30 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun clearParseResult() { _parseResult.value = null }
+    fun clearParseResult() { parseJob?.cancel(); _parseResult.value = null }
 
     /** 兼容网页的在线同步链接、离线 SF1 码及 JSON 歌单备份。 */
     fun importSync(raw: String) {
         if (_syncLoading.value) return
         _syncLoading.value = true
         _syncStatus.value = null
+        val epoch = libraryEpoch
         viewModelScope.launch {
             try {
-                val playlists = when (val content = SyncContent.parse(raw)) {
-                    is SyncContent.Backup -> content.payload.playlists
+                val payload = when (val content = SyncContent.parse(raw)) {
+                    is SyncContent.Backup -> content.payload
                     is SyncContent.Remote -> {
                         val response = Api.syncGet(content.token, content.baseUrl)
                         check(response.success) { response.error ?: "同步码已过期，请重新生成" }
-                        response.data?.playlists.orEmpty()
+                        response.data ?: error("同步数据为空")
                     }
                 }
+                val playlists = payload.playlists
+                check(epoch == libraryEpoch) { "歌单已清空，本次导入已取消" }
                 require(playlists.isNotEmpty()) { "同步数据中没有可导入的歌单" }
-                _playlists.value = withContext(Dispatchers.IO) { store.upsertAll(playlists) }
+                changeLibrary(epoch) { mergePlaylists(it, playlists) }
+                preservedPreferences = payload.preferences
+                preferences.edit().putString("backup_preferences", AppJson.encodeToString(preservedPreferences)).apply()
                 val message = "已导入 ${playlists.size} 个歌单（共 ${playlists.sumOf { it.tracks.size }} 首）"
                 _syncStatus.value = SyncStatus(message, true)
                 _syncMessage.value = message
@@ -348,9 +514,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 _accountUi.value = _accountUi.value.copy(
                     loaded = true, loading = false, platforms = overview.platforms,
                     selectedPlatform = selected, selectedPlaylistIds = selectedIds, job = overview.job,
-                    syncing = overview.job?.status == "running", message = null
+                    syncing = overview.job?.status == "running" && canAcceptJob(overview.job), message = null
                 )
-                if (overview.job?.status == "running") {
+                if (overview.job?.status == "running" && canAcceptJob(overview.job)) {
                     accountSyncJob?.cancel()
                     accountSyncJob = viewModelScope.launch { watchAccountJob(overview.job) }
                 }
@@ -502,7 +668,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         accountSyncJob = viewModelScope.launch {
             _accountUi.value = _accountUi.value.copy(syncing = true, message = "正在启动歌单同步…")
             try {
-                watchAccountJob(accountApi.sync(platform, ids).job)
+                val started = accountApi.sync(platform, ids).job
+                if (started != null && started.startedAt > 0 && started.startedAt <= preferences.getLong("cleared_at", 0)) {
+                    preferences.edit().putLong("cleared_at", started.startedAt - 1).commit()
+                }
+                watchAccountJob(started)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -519,7 +689,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private fun canAcceptJob(job: AccountJob?) = acceptAccountResult(job, preferences.getLong("cleared_at", 0),
+        preferences.getStringSet("blocked_jobs", emptySet()).orEmpty())
+
     private suspend fun watchAccountJob(initial: AccountJob?) {
+        val epoch = libraryEpoch
+        if (!canAcceptJob(initial)) {
+            _accountUi.value = _accountUi.value.copy(syncing = false, message = "已忽略清空前的同步结果，可重新选择歌单同步")
+            return
+        }
         var job = initial
         while (job?.status == "running") {
             _accountUi.value = _accountUi.value.copy(job = job, syncing = true,
@@ -528,8 +706,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             job = accountApi.job().job
         }
         val result = accountApi.jobResult()
-        val imported = if (result.playlists.isNotEmpty()) withContext(Dispatchers.IO) {
-            _playlists.value = store.upsertAll(result.playlists)
+        if (epoch != libraryEpoch || !canAcceptJob(result.job ?: job)) return
+        val imported = if (result.playlists.isNotEmpty()) {
+            changeLibrary(epoch) { mergePlaylists(it, result.playlists) }
             result.playlists.size
         } else 0
         val finished = result.job ?: job
@@ -541,18 +720,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "failed" -> finished.error.ifBlank { "同步失败，旧歌单内容已保留" }
             else -> if (imported > 0) "已更新 " + imported + " 张歌单" else "没有可保存的同步结果"
         }
-        _accountUi.value = _accountUi.value.copy(job = finished, syncing = false, message = message)
+        val warnings = finished?.warnings.orEmpty().joinToString("；") { "${it.name}：${it.warning}" }
+        _accountUi.value = _accountUi.value.copy(job = finished, syncing = false,
+            message = message + if (warnings.isBlank()) "" else "\n$warnings")
     }
 
-    fun deletePlaylist(key: String) {
-        viewModelScope.launch {
-            try {
-                _playlists.value = withContext(Dispatchers.IO) { store.delete(key) }
-            } catch (_: Exception) {
-                _syncMessage.value = "删除歌单失败，请重试"
-            }
-        }
-    }
+    fun deletePlaylist(key: String) = editLibrary { it.filter { playlist -> playlist.stableKey != key } }
 
     override fun onCleared() {
         player.release()

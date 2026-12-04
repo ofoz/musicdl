@@ -14,6 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,10 +28,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -49,9 +52,30 @@ import com.dbas.soundflow.data.Track
 fun SearchScreen(vm: AppViewModel) {
     val results by vm.searchResults.collectAsState()
     val state by vm.searchState.collectAsState()
-    var keyword by remember { mutableStateOf("") }
+    var keyword by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+    var sourceDialog by remember { mutableStateOf(false) }
+    if (sourceDialog) AlertDialog(onDismissRequest = { sourceDialog = false },
+        title = { Text("选择搜索音源") }, text = {
+            Column(Modifier.height(320.dp).verticalScroll(rememberScrollState())) {
+                vm.sources.forEach { source ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(source.id in vm.selectedSources, onCheckedChange = { checked ->
+                            vm.selectSources(if (checked) vm.selectedSources + source.id else vm.selectedSources - source.id)
+                        })
+                        Text(source.label)
+                    }
+                }
+                if (vm.sources.isEmpty()) Text("音源暂未加载，请检查网络后重新打开应用")
+            }
+        }, confirmButton = { SoftButton(onClick = { sourceDialog = false }) { Text("完成") } },
+        dismissButton = { SoftButton(onClick = { vm.selectSources(vm.sources.filter { it.isDefault }.map { it.id }.toSet()) }) { Text("恢复默认") } })
 
     Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("SoundFlow", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            SoftButton(onClick = { sourceDialog = true }) { Text("音源 ${vm.selectedSources.size}") }
+            ThemeButton(vm)
+        }
         // 搜索框
         TextField(
             value = keyword,
@@ -68,8 +92,9 @@ fun SearchScreen(vm: AppViewModel) {
                         strokeWidth = 2.dp,
                         color = MaterialTheme.colorScheme.primary
                     )
-                } else {
-                    IconButton(onClick = { vm.search(keyword) }) {
+                }
+                if (state != AppViewModel.SearchState.Searching) {
+                    SoftIconButton(onClick = { vm.search(keyword) }) {
                         Icon(Icons.Rounded.Search, "搜索", tint = MaterialTheme.colorScheme.primary)
                     }
                 }
@@ -95,9 +120,11 @@ fun SearchScreen(vm: AppViewModel) {
             return@Column
         }
 
-        TextButton(onClick = { keyword = ""; vm.search("") }, modifier = Modifier.padding(horizontal = 8.dp)) {
+        SoftButton(onClick = { keyword = ""; vm.search("") }, modifier = Modifier.padding(horizontal = 8.dp)) {
             Text("返回音乐榜单")
         }
+
+        if (state == AppViewModel.SearchState.Searching) SoftButton(onClick = vm::stopSearch, modifier = Modifier.padding(horizontal = 16.dp)) { Text("停止搜索") }
 
         // 状态行
         val statusText = when (val s = state) {
@@ -123,7 +150,7 @@ fun SearchScreen(vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             itemsIndexed(results, key = { i, t -> "${t.token}_$i" }) { index, track ->
-                TrackRow(track = track, onClick = { vm.playFromSearch(index) })
+                TrackRow(track = track, onClick = { vm.playFromSearch(index) }, trailing = { FavoriteActions(vm, track) })
             }
         }
     }

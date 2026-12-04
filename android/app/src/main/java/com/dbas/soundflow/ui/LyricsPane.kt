@@ -8,6 +8,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -20,7 +24,7 @@ import com.dbas.soundflow.AppViewModel
 
 /** 纯原生歌词列表：随播放定位，手动浏览时暂停自动滚动。 */
 @Composable
-fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onRetry: () -> Unit, onSeek: (Long) -> Unit) {
+fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onRetry: () -> Unit, onSeek: (Long) -> Unit, spatial: Boolean = false) {
     val document = state.document
     if (document == null || document.lines.isEmpty()) {
         Column(
@@ -35,7 +39,7 @@ fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onRetry: () -> 
             } else {
                 Text(state.error ?: "纯音乐或暂无歌词", textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = onRetry) { Text("重新加载歌词") }
+                SoftButton(onClick = onRetry) { Text("重新加载歌词") }
             }
         }
         return
@@ -53,9 +57,9 @@ fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onRetry: () -> 
                 Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (document.timed && !follow) {
-                TextButton(onClick = { follow = true }) { Text("跟随播放") }
+                SoftButton(onClick = { follow = true }) { Text("跟随播放") }
             } else {
-                TextButton(onClick = onRetry, enabled = !state.loading) { Text("刷新歌词") }
+                SoftButton(onClick = onRetry, enabled = !state.loading) { Text("刷新歌词") }
             }
         }
         state.error?.let {
@@ -76,9 +80,14 @@ fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onRetry: () -> 
             ) {
                 itemsIndexed(document.lines) { index, line ->
                     val active = document.timed && index == current
+                    val tilt by animateFloatAsState(if (spatial) ((index - current).coerceIn(-3, 3) * -9f) else 0f, tween(600), label = "歌词透视")
+                    val scale by animateFloatAsState(if (spatial && !active) .85f else 1f, tween(600), label = "歌词远近")
                     Text(
                         line.text,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().graphicsLayer {
+                                rotationX = tilt; scaleX = scale; scaleY = scale; cameraDistance = 14 * density
+                                translationX = if (spatial && !active) (if (index % 2 == 0) 10f else -10f) else 0f
+                            }
                             .semantics { selected = active }
                             .clickable(enabled = document.timed) { follow = true; onSeek(line.timeMs) }
                             .padding(vertical = 4.dp),

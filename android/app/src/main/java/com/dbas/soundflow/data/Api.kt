@@ -19,11 +19,11 @@ const val BASE_URL = "https://music.dbas.fun"
 
 object Api {
 
-    private val json = Json { ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true; isLenient = true; coerceInputValues = true }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
     /** SSE 需要关闭读超时 */
@@ -50,6 +50,40 @@ object Api {
     suspend fun charts(): List<MusicChart> = getChartJson<ChartsResponse>("/api/charts").charts
 
     suspend fun chart(id: String): ChartDetail = getChartJson("/api/charts/$id")
+
+    suspend fun discover(): List<Playlist> = getChartJson<DiscoveryResponse>("/api/discover/playlists").playlists
+    suspend fun discoveryDetail(id: String): Playlist {
+        require(id.matches(Regex("[0-9]+"))) { "歌单编号无效" }
+        return getChartJson("/api/discover/playlists/$id")
+    }
+
+    private suspend inline fun <reified T> postJson(path: String, body: String): T = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url("$BASE_URL$path")
+            .post(body.toRequestBody("application/json".toMediaType())).build()).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            check(response.isSuccessful) { "请求失败（HTTP ${response.code}），请重试" }
+            json.decodeFromString<T>(raw)
+        }
+    }
+
+    suspend fun activate(tracks: List<Track>): List<Track> {
+        val result = postJson<TracksResponse>("/api/playlist/activate", json.encodeToString(TracksResponse(tracks)))
+        check(result.tracks.size == tracks.size) { result.error ?: "歌单曲目加载不完整，请重试" }
+        return result.tracks
+    }
+
+    suspend fun resolve(track: Track): Track {
+        val result = postJson<ResolveResponse>("/api/track/resolve", json.encodeToString(track))
+        return result.track ?: error(result.error ?: "这首歌暂时无法播放")
+    }
+
+    suspend fun syncCreate(payload: SyncPayload): SyncCreateResponse {
+        val result = postJson<SyncCreateResponse>("/api/sync/create", json.encodeToString(payload))
+        check(result.success && result.code.matches(Regex("[0-9]{6}")) && result.url.isNotBlank()) {
+            result.error ?: "同步码生成失败，请重试"
+        }
+        return result
+    }
 
     /** 携带曲目元数据，服务器重启或旧歌单 token 失效时也能查找歌词。 */
     suspend fun lyrics(track: Track): String = withContext(Dispatchers.IO) {

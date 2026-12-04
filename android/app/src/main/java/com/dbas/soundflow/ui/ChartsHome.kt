@@ -11,6 +11,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.ui.unit.sp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,21 +43,17 @@ fun ChartsHome(vm: AppViewModel) {
         item {
             var platformMenu by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("今天，听点什么", style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("今天，听点什么", fontSize = 14.sp, maxLines = 1)
+                SoftIconButton(onClick = vm::openDraw, modifier = Modifier.size(32.dp), borderless = true) {
+                    Icon(Icons.Rounded.Casino, "随机歌单", Modifier.size(22.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                Text("榜单来源", fontSize = 10.sp, maxLines = 1)
                 Box {
-                    OutlinedButton(
-                        onClick = { platformMenu = true }, enabled = charts.isNotEmpty(),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF278665), .09f),
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Text(charts.firstOrNull { it.platform == platform }?.sourceLabel ?: "选择平台")
+                    SoftButton(
+                        onClick = { platformMenu = true }, enabled = charts.isNotEmpty()) {
+                        Text(when(platform) { "netease" -> "网易云"; "qq" -> "QQ音乐"; "kugou" -> "酷狗"; "qishui" -> "汽水"; else -> "平台" }, maxLines = 1)
                         Icon(Icons.Rounded.ArrowDropDown, contentDescription = "选择榜单平台", Modifier.size(20.dp))
                     }
                     DropdownMenu(expanded = platformMenu, onDismissRequest = { platformMenu = false }) {
@@ -73,9 +71,7 @@ fun ChartsHome(vm: AppViewModel) {
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text("选择音乐平台，发现下一首喜欢的歌", style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+
         }
         items(charts.filter { it.platform == platform }.chunked(2)) { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -92,16 +88,10 @@ fun ChartsHome(vm: AppViewModel) {
                     Text((state.chart?.sourceLabel ?: "音乐榜单") + (detail?.tracks?.size?.let { " · $it 首" } ?: ""),
                         style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = {
+                SoftButton(onClick = {
                     state.chart?.let { vm.selectChart(it, refresh = true) } ?: vm.loadCharts()
                 }, enabled = !state.loading) { Text("刷新") }
-                OutlinedButton(onClick = { vm.playFromChart(0) }, enabled = !detail?.tracks.isNullOrEmpty(),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF278665), .09f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-                    )) {
+                SoftButton(onClick = { vm.playFromChart(0) }, enabled = !detail?.tracks.isNullOrEmpty()) {
                     Icon(Icons.Rounded.PlayArrow, null, Modifier.size(18.dp))
                     Text("播放全部")
                 }
@@ -122,7 +112,7 @@ fun ChartsHome(vm: AppViewModel) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
-                        TextButton(onClick = {
+                        SoftButton(onClick = {
                             state.chart?.let { vm.selectChart(it, refresh = true) } ?: vm.loadCharts()
                         }) { Text("重新加载") }
                     }
@@ -141,7 +131,7 @@ fun ChartsHome(vm: AppViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("${index + 1}", modifier = Modifier.width(30.dp), style = MaterialTheme.typography.titleSmall,
                         color = if (index < 3) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Box(Modifier.weight(1f)) { TrackRow(track, onClick = { vm.playFromChart(index) }) }
+                    Box(Modifier.weight(1f)) { TrackRow(track, onClick = { vm.playFromChart(index) }, trailing = { FavoriteActions(vm, track) }) }
                 }
             }
         }
@@ -166,7 +156,7 @@ private fun ChartTile(chart: MusicChart, selected: Boolean, modifier: Modifier, 
         Column(
             Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
                 lerp(colors.surfaceContainer, accent, .04f),
-                lerp(colors.surfaceContainer, accent, if (selected) .14f else .09f)
+                lerp(colors.surfaceContainer, accent, .09f)
             )))
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -179,7 +169,7 @@ private fun ChartTile(chart: MusicChart, selected: Boolean, modifier: Modifier, 
                 color = colors.onSurfaceVariant, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(8.dp))
             Text("${chart.sourceLabel} · ${if (selected) "正在查看" else "点击查看"}", style = MaterialTheme.typography.labelSmall,
-                color = if (selected) colors.primary else colors.onSurfaceVariant)
+                color = colors.onSurfaceVariant)
         }
     }
 }

@@ -55,8 +55,8 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
-fun SoundFlowTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun SoundFlowTheme(theme: String = "system", content: @Composable () -> Unit) {
+    val dark = when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     MaterialTheme(
         colorScheme = if (dark) DarkColors else LightColors,
         content = content

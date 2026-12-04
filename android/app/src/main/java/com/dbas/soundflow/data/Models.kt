@@ -40,9 +40,14 @@ data class Track(
 /** 歌单 */
 @Serializable
 data class Playlist(
-    val name: String,
+    val name: String = "未命名歌单",
     val tracks: List<Track> = emptyList(),
     val id: String = "",
+    val source: String = "",
+    @kotlinx.serialization.SerialName("source_label") val sourceLabel: String = "",
+    @kotlinx.serialization.SerialName("cover_url") val coverUrl: String = "",
+    val status: String = "ready",
+    val hasCustomName: Boolean = false,
     @kotlinx.serialization.SerialName("source_key") val sourceKey: String = "",
     val platform: String = "",
     @kotlinx.serialization.SerialName("account_id") val accountId: String = "",
@@ -96,7 +101,8 @@ data class ChartDetail(
 /** 扫码同步数据（网页端 getFullBackupPayload 的结构） */
 @Serializable
 data class SyncPayload(
-    val playlists: List<Playlist> = emptyList()
+    val playlists: List<Playlist> = emptyList(),
+    val preferences: kotlinx.serialization.json.JsonObject = kotlinx.serialization.json.JsonObject(emptyMap())
 )
 
 @Serializable
@@ -159,6 +165,8 @@ data class AccountJob(
     val tracks: Int = 0,
     val error: String = "",
     val errors: List<AccountJobError> = emptyList(),
+    val warnings: List<AccountJobWarning> = emptyList(),
+    @kotlinx.serialization.SerialName("started_at") val startedAt: Long = 0,
     val keys: List<String> = emptyList()
 )
 
@@ -172,7 +180,29 @@ data class AccountJobResult(val job: AccountJob? = null, val playlists: List<Pla
 data class AccountErrorResponse(val error: String = "")
 
 val AppJson = Json {
+    encodeDefaults = true
     ignoreUnknownKeys = true
     isLenient = true
     coerceInputValues = true
 }
+
+@Serializable
+data class AccountJobWarning(val name: String = "", @kotlinx.serialization.SerialName("message") val warning: String = "")
+
+@Serializable
+data class DiscoveryResponse(val playlists: List<Playlist> = emptyList())
+
+@Serializable
+data class TracksResponse(val tracks: List<Track> = emptyList(), val error: String? = null)
+
+@Serializable
+data class ResolveResponse(val track: Track? = null, val error: String? = null)
+
+@Serializable
+data class SyncCreateResponse(
+    val success: Boolean = false,
+    @kotlinx.serialization.SerialName("sync_code") val code: String = "",
+    @kotlinx.serialization.SerialName("sync_url") val url: String = "",
+    @kotlinx.serialization.SerialName("expires_in") val expiresIn: Int = 900,
+    val error: String? = null
+)

@@ -5,10 +5,16 @@ import android.content.Context
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackException
+import kotlinx.coroutines.*
+import com.dbas.soundflow.data.favoriteKey
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.dbas.soundflow.data.Api
 import com.dbas.soundflow.data.Track
+import com.dbas.soundflow.data.AppJson
+import kotlinx.serialization.encodeToString
+import android.os.Bundle
 import com.google.common.util.concurrent.MoreExecutors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +25,12 @@ data class PlayerState(
     val currentTrack: Track? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
-    val queueSize: Int = 0
+    val queueSize: Int = 0,
+    val queue: List<Track> = emptyList(),
+    val mode: String = "loop",
+    val volume: Float = 1f,
+    val error: String? = null,
+    val recovering: Boolean = false
 )
 
 /**
@@ -31,6 +42,11 @@ class PlayerController(context: Context) {
     private val _state = MutableStateFlow(PlayerState())
     val state: StateFlow<PlayerState> = _state
 
+    private val preferences = context.getSharedPreferences("soundflow_player", 0)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var recovery: Job? = null
+    private var queueVersion = 0
+    private var attemptedKey = ""
     private var controller: MediaController? = null
     private var pendingQueue: Pair<List<Track>, Int>? = null
     /** 当前队列副本：MediaItem.tag 跨会话边界会被丢弃，改用索引回查 */
@@ -43,18 +59,24 @@ class PlayerController(context: Context) {
             try {
                 val c = future.get()
                 controller = c
+                setMode(preferences.getString("mode", "loop") ?: "loop")
+                setVolume(preferences.getFloat("volume", 1f))
                 c.addListener(object : Player.Listener {
                     override fun onIsPlayingChanged(isPlaying: Boolean) {
                         _state.value = _state.value.copy(isPlaying = isPlaying)
                     }
 
                     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                        recovery?.cancel()
+                        if (queue.getOrNull(c.currentMediaItemIndex)?.favoriteKey() != _state.value.currentTrack?.favoriteKey()) attemptedKey = ""
                         _state.value = _state.value.copy(
                             currentTrack = queue.getOrNull(c.currentMediaItemIndex),
-                            positionMs = 0L,
+                            positionMs = 0L, error = null, recovering = false,
                             durationMs = c.duration.coerceAtLeast(0L)
                         )
                     }
+
+                    override fun onPlayerError(error: PlaybackException) { retryCurrent(automatic = true) }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         _state.value = _state.value.copy(
@@ -62,7 +84,15 @@ class PlayerController(context: Context) {
                         )
                     }
                 })
-                _state.value = _state.value.copy(queueSize = c.mediaItemCount)
+                // MediaMetadata.extras 跨会话保留，应用重新打开时恢复后台播放队列。
+                queue = (0 until c.mediaItemCount).mapNotNull { index ->
+                    c.getMediaItemAt(index).mediaMetadata.extras?.getString("soundflow_track")?.let { raw ->
+                        runCatching { AppJson.decodeFromString<Track>(raw) }.getOrNull()
+                    }
+                }
+                _state.value = _state.value.copy(queueSize = c.mediaItemCount, queue = queue,
+                    currentTrack = queue.getOrNull(c.currentMediaItemIndex), isPlaying = c.isPlaying,
+                    durationMs = c.duration.coerceAtLeast(0))
                 // 执行连接前缓存的播放请求
                 pendingQueue?.let { (tracks, index) ->
                     playQueue(tracks, index)
@@ -81,21 +111,71 @@ class PlayerController(context: Context) {
             pendingQueue = tracks to startIndex
             return
         }
+        recovery?.cancel()
+        queueVersion++
+        attemptedKey = ""
         val items = tracks.map { it.toMediaItem() }
         queue = tracks
         c.setMediaItems(items, startIndex.coerceIn(0, items.size - 1), 0L)
         c.prepare()
         c.play()
-        _state.value = _state.value.copy(queueSize = items.size)
+        _state.value = _state.value.copy(queueSize = items.size, queue = tracks, error = null, recovering = false)
     }
 
     fun toggle() {
         val c = controller ?: return
+        if (_state.value.recovering) { recovery?.cancel(); c.pause(); _state.value = _state.value.copy(recovering = false); return }
         if (c.isPlaying) c.pause() else c.play()
     }
 
-    fun next() = controller?.seekToNextMediaItem()
-    fun prev() = controller?.seekToPreviousMediaItem()
+    fun next() { recovery?.cancel(); controller?.seekToNextMediaItem() }
+    fun prev() { recovery?.cancel(); controller?.seekToPreviousMediaItem() }
+    fun playIndex(index: Int) { if (index in queue.indices) { recovery?.cancel(); controller?.seekToDefaultPosition(index); controller?.play() } }
+
+    fun cycleMode() = setMode(when (_state.value.mode) { "loop" -> "one"; "one" -> "shuffle"; else -> "loop" })
+    fun setMode(mode: String) {
+        val valid = mode.takeIf { it in listOf("loop", "one", "shuffle") } ?: "loop"
+        controller?.repeatMode = if (valid == "one") Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_ALL
+        controller?.shuffleModeEnabled = valid == "shuffle"
+        _state.value = _state.value.copy(mode = valid)
+        preferences.edit().putString("mode", valid).apply()
+    }
+    fun setVolume(volume: Float) {
+        val value = volume.coerceIn(0f, 1f)
+        controller?.volume = value
+        _state.value = _state.value.copy(volume = value)
+        preferences.edit().putFloat("volume", value).apply()
+    }
+
+    fun retryCurrent(automatic: Boolean = false) {
+        val c = controller ?: return
+        val index = c.currentMediaItemIndex
+        val track = queue.getOrNull(index) ?: return
+        val key = track.favoriteKey()
+        if (automatic && attemptedKey == key) {
+            _state.value = _state.value.copy(error = "这首歌暂时无法播放，可重试或切换下一首", recovering = false)
+            return
+        }
+        recovery?.cancel()
+        attemptedKey = key
+        val version = queueVersion
+        val position = c.currentPosition.coerceAtLeast(0)
+        val resume = c.playWhenReady
+        _state.value = _state.value.copy(error = null, recovering = true)
+        recovery = scope.launch {
+            try {
+                val resolved = Api.resolve(track)
+                if (queueVersion != version || c.currentMediaItemIndex != index) return@launch
+                queue = queue.toMutableList().also { it[index] = resolved }
+                c.replaceMediaItem(index, resolved.toMediaItem())
+                c.seekTo(index, position)
+                c.prepare()
+                if (resume) c.play()
+                _state.value = _state.value.copy(currentTrack = resolved, queue = queue, recovering = false)
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _state.value = _state.value.copy(error = e.message ?: "音源恢复失败，请重试", recovering = false) }
+        }
+    }
 
     fun seekTo(positionMs: Long) = controller?.seekTo(positionMs)
 
@@ -103,12 +183,14 @@ class PlayerController(context: Context) {
     fun currentPositionMs(): Long = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
 
     fun release() {
+        scope.cancel()
         controller?.let { runCatching { it.release() } }
         controller = null
     }
 
     private fun Track.toMediaItem(): MediaItem {
         val meta = MediaMetadata.Builder()
+            .setExtras(Bundle().apply { putString("soundflow_track", AppJson.encodeToString(this@toMediaItem)) })
             .setTitle(songName)
             .setArtist(singers)
             .setAlbumTitle(album.ifEmpty { sourceLabel })

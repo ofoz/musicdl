@@ -28,6 +28,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.dbas.soundflow.ui.*
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalContext
 import com.dbas.soundflow.ui.FullPlayerScreen
 import com.dbas.soundflow.ui.MiniPlayerBar
 import com.dbas.soundflow.ui.PlaylistScreen
@@ -45,9 +49,8 @@ class MainActivity : ComponentActivity() {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
-            SoundFlowTheme {
-                SoundFlowApp()
-            }
+            val vm: AppViewModel = viewModel()
+            SoundFlowTheme(vm.theme) { SoundFlowApp(vm) }
         }
     }
 }
@@ -58,8 +61,13 @@ private object Tabs {
 }
 
 @Composable
-fun SoundFlowApp() {
-    val vm: AppViewModel = viewModel()
+fun SoundFlowApp(vm: AppViewModel) {
+    val message by vm.syncMessage.collectAsState()
+    val context = LocalContext.current
+    LaunchedEffect(message) { message?.let {
+        android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show()
+        vm.consumeSyncMessage()
+    } }
     var tab by remember { mutableIntStateOf(Tabs.SEARCH) }
     Scaffold(
         bottomBar = {
@@ -102,7 +110,10 @@ fun SoundFlowApp() {
         }
     }
 
-    if (vm.showFullPlayer) {
-        FullPlayerScreen(vm)
-    }
+    if (vm.showFullPlayer) FullPlayerScreen(vm)
+    if (vm.draw.open) RandomPlaylistDialog(vm)
+    vm.favoriteTarget?.let { FavoriteDialog(vm, it) }
+    if (vm.playbackLoading) androidx.compose.material3.AlertDialog(
+        onDismissRequest = vm::cancelPreparingPlayback, title = { Text("正在准备播放") },
+        text = { Text("正在载入歌单曲目…") }, confirmButton = { SoftButton(onClick = vm::cancelPreparingPlayback) { Text("取消") } })
 }

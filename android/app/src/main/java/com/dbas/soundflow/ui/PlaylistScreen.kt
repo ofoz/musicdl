@@ -52,9 +52,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -81,7 +79,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asImageBitmap
 import com.dbas.soundflow.AppViewModel
-import com.dbas.soundflow.data.Playlist
+import com.dbas.soundflow.data.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.horizontalScroll
 
 @Composable
 fun PlaylistScreen(vm: AppViewModel) {
@@ -93,14 +98,26 @@ fun PlaylistScreen(vm: AppViewModel) {
     var link by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(setOf<String>()) }
 
-    // 同步/保存提示 toast
-    val toastMsg = syncMessage
-    LaunchedEffect(toastMsg) {
-        toastMsg?.let {
-            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_LONG).show()
-            vm.consumeSyncMessage()
-        }
-    }
+    var editing by remember { mutableStateOf<Playlist?>(null) }
+    var create by remember { mutableStateOf(false) }
+    var name by remember { mutableStateOf("") }
+    var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
+    var clearAll by remember { mutableStateOf(false) }
+    if (editing != null || create) AlertDialog(onDismissRequest = { editing = null; create = false },
+        title = { Text(if (create) "新建歌单" else "重命名歌单") },
+        text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true, label = { Text("歌单名称") }) },
+        confirmButton = { SoftButton(onClick = {
+            if (create) vm.createPlaylist(name) else editing?.let { vm.renamePlaylist(it.stableKey, name) }
+            editing = null; create = false
+        }, enabled = name.isNotBlank() && playlists.none { it.sourceKey.isBlank() && it.name == name.trim() && it.stableKey != editing?.stableKey }) { Text("保存") } },
+        dismissButton = { SoftButton(onClick = { editing = null; create = false }) { Text("取消") } })
+    if (clearAll || deleteTarget != null) AlertDialog(onDismissRequest = { clearAll = false; deleteTarget = null },
+        title = { Text(if (clearAll) "清空本机全部歌单？" else "删除《${deleteTarget?.name}》？") },
+        text = { Text("仅移除本机歌单，保留平台登录和服务端快照。建议先导出备份。") },
+        confirmButton = { SoftButton(onClick = {
+            if (clearAll) vm.clearPlaylists() else deleteTarget?.let { vm.deletePlaylist(it.stableKey) }
+            clearAll = false; deleteTarget = null
+        }) { Text("确认删除") } }, dismissButton = { SoftButton(onClick = { clearAll = false; deleteTarget = null }) { Text("取消") } })
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -110,6 +127,7 @@ fun PlaylistScreen(vm: AppViewModel) {
         item { SectionTitle("导入歌单") }
         item { PlatformAccountCard(vm) }
         item { SyncImportCard(vm) }
+        item { BackupCard(vm) }
         item { ImportCard(vm, link, { link = it }) }
 
         // 解析结果预览
@@ -147,17 +165,14 @@ fun PlaylistScreen(vm: AppViewModel) {
                             )
                             Spacer(Modifier.height(12.dp))
                             Row {
-                                OutlinedButton(
-                                    onClick = { vm.saveParsedPlaylist() },
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                    colors = playlistButtonColors()
-                                ) {
+                                SoftButton(
+                                    onClick = { vm.saveParsedPlaylist() }) {
                                     Icon(Icons.Rounded.Save, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
                                     Text("保存歌单")
                                 }
                                 Spacer(Modifier.width(12.dp))
-                                OutlinedButton(onClick = { vm.clearParseResult() }) { Text("取消") }
+                                SoftButton(onClick = { vm.clearParseResult() }) { Text("取消") }
                             }
                         }
                     }
@@ -165,7 +180,21 @@ fun PlaylistScreen(vm: AppViewModel) {
             }
         }
 
-        item { SectionTitle("我的歌单（${playlists.size}）") }
+        item {
+            SectionTitle("我的歌单（${playlists.size}）")
+            var sortMenu by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoftButton(onClick = { name = ""; create = true }) { Text("新建歌单") }
+                Box {
+                    SoftButton(onClick = { sortMenu = true }) { Text(vm.playlistSort.label) }
+                    DropdownMenu(sortMenu, { sortMenu = false }) {
+                        PlaylistSort.entries.forEach { mode -> DropdownMenuItem(text = { Text(mode.label) }, onClick = { vm.setSort(mode); sortMenu = false }) }
+                    }
+                }
+                SoftButton(onClick = { clearAll = true }, enabled = playlists.isNotEmpty()) { Text("清空全部") }
+                ThemeButton(vm)
+            }
+        }
         if (playlists.isEmpty()) {
             item {
                 Card(
@@ -182,7 +211,7 @@ fun PlaylistScreen(vm: AppViewModel) {
                 }
             }
         }
-        items(playlists, key = { it.stableKey }) { playlist ->
+        items(sortedPlaylists(playlists, vm.playlistSort), key = { it.stableKey }) { playlist ->
             PlaylistCard(
                 playlist = playlist,
                 expanded = expanded.contains(playlist.stableKey),
@@ -192,7 +221,9 @@ fun PlaylistScreen(vm: AppViewModel) {
                 },
                 onPlay = { vm.playFromPlaylist(playlist, 0) },
                 onPlayIndex = { vm.playFromPlaylist(playlist, it) },
-                onDelete = { vm.deletePlaylist(playlist.stableKey) }
+                onDelete = { deleteTarget = playlist },
+                onRename = { editing = playlist; name = playlist.name },
+                onFavorite = { vm.favoriteTarget = it }
             )
         }
     }
@@ -226,7 +257,7 @@ private fun PlatformAccountCard(vm: AppViewModel) {
                     Text("登录后选择自建、收藏和喜欢的歌单同步到本机", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                androidx.compose.material3.IconButton(onClick = { vm.loadPlatformAccounts(force = true) }, enabled = !state.loading) {
+                SoftIconButton(onClick = { vm.loadPlatformAccounts(force = true) }, enabled = !state.loading) {
                     Icon(Icons.Rounded.Sync, contentDescription = "刷新平台状态")
                 }
             }
@@ -246,16 +277,16 @@ private fun PlatformAccountCard(vm: AppViewModel) {
                     platform?.let { current ->
                         if (current.profile == null) {
                             Text("尚未连接${current.label}账号", style = MaterialTheme.typography.bodyMedium)
-                            OutlinedButton(onClick = { vm.connectPlatformAccount(current.id) }, enabled = !state.loading && !state.syncing,
-                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                            SoftButton(onClick = { vm.connectPlatformAccount(current.id) }, enabled = !state.loading && !state.syncing,
+                                modifier = Modifier.fillMaxWidth()) {
                                 Text("扫码登录 ${platformShortName(current.id, current.label)}")
                             }
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text("已连接：${current.profile.name}", modifier = Modifier.weight(1f), maxLines = 1,
                                     overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
-                                androidx.compose.material3.TextButton(onClick = { vm.refreshPlatformCatalog(current.id) }, enabled = !state.syncing) { Text("刷新") }
-                                androidx.compose.material3.TextButton(onClick = { vm.logoutPlatformAccount(current.id) }, enabled = !state.syncing) { Text("退出") }
+                                SoftButton(onClick = { vm.refreshPlatformCatalog(current.id) }, enabled = !state.syncing) { Text("刷新") }
+                                SoftButton(onClick = { vm.logoutPlatformAccount(current.id) }, enabled = !state.syncing) { Text("退出") }
                             }
                         }
                         if (qr != null && state.qrPlatform == current.id) {
@@ -266,15 +297,15 @@ private fun PlatformAccountCard(vm: AppViewModel) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     nativeAuthorizationIntent(current.id, qr.appAuthorizeUrl)?.let { intent ->
-                                        OutlinedButton(onClick = {
+                                        SoftButton(onClick = {
                                             runCatching { context.startActivity(intent) }.onFailure {
                                                 android.widget.Toast.makeText(context, "无法打开平台 App，请确认已安装对应应用后重试", android.widget.Toast.LENGTH_LONG).show()
                                             }
-                                        }, shape = RoundedCornerShape(12.dp)) {
+                                        }) {
                                             Text(nativeAuthorizationLabel(current.id))
                                         }
                                     }
-                                    androidx.compose.material3.TextButton(onClick = { vm.cancelPlatformLogin() }) { Text("取消登录") }
+                                    SoftButton(onClick = { vm.cancelPlatformLogin() }) { Text("取消登录") }
                                 }
                                 if (current.id == "netease") Text("网易云二维码需由另一台设备扫码，或使用官方 App 扫描屏幕二维码。",
                                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -282,8 +313,8 @@ private fun PlatformAccountCard(vm: AppViewModel) {
                         }
                         if (current.profile != null && current.catalog.isNotEmpty()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                androidx.compose.material3.TextButton(onClick = { vm.selectAllAccountPlaylists(true) }, enabled = !state.syncing) { Text("全选") }
-                                androidx.compose.material3.TextButton(onClick = { vm.selectAllAccountPlaylists(false) }, enabled = !state.syncing) { Text("清空") }
+                                SoftButton(onClick = { vm.selectAllAccountPlaylists(true) }, enabled = !state.syncing) { Text("全选") }
+                                SoftButton(onClick = { vm.selectAllAccountPlaylists(false) }, enabled = !state.syncing) { Text("清空") }
                                 Spacer(Modifier.weight(1f))
                                 Text("已选 ${state.selectedPlaylistIds.size}/${current.catalog.size}", style = MaterialTheme.typography.labelSmall)
                             }
@@ -308,15 +339,15 @@ private fun PlatformAccountCard(vm: AppViewModel) {
                                     }
                                 }
                             }
-                            OutlinedButton(onClick = { vm.syncAccountPlaylists(current.id) },
+                            SoftButton(onClick = { vm.syncAccountPlaylists(current.id) },
                                 enabled = !state.syncing && state.selectedPlaylistIds.isNotEmpty(),
-                                modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                                modifier = Modifier.fillMaxWidth().height(48.dp)) {
                                 if (state.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp)); Text(if (state.syncing) "正在同步…" else "同步所选歌单")
                             }
                         }
                     }
-                    if (state.syncing) androidx.compose.material3.TextButton(onClick = { vm.cancelAccountSync() }, modifier = Modifier.align(Alignment.End)) { Text("取消同步") }
+                    if (state.syncing) SoftButton(onClick = { vm.cancelAccountSync() }, modifier = Modifier.align(Alignment.End)) { Text("取消同步") }
                 }
             }
             state.message?.let { Text(it, style = MaterialTheme.typography.bodySmall,
@@ -432,16 +463,16 @@ private fun SyncImportCard(vm: AppViewModel) {
         }
         AnimatedVisibility(visible = showInput) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("在网页「我的歌单」中生成同步码，将歌单带到手机。", style = MaterialTheme.typography.bodyMedium)
+                Text("在另一台设备生成同步码，或粘贴同步链接、SF1 码和 JSON 备份。", style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = if (useLink) legacyLink else code,
                     onValueChange = { value ->
                         if (useLink) legacyLink = value else code = value.filter { it in '0'..'9' }.take(6)
                     },
                     enabled = !loading,
-                    label = { Text(if (useLink) "同步链接" else "六位数字同步码") },
+                    label = { Text(if (useLink) "同步链接 / SF1 / JSON" else "六位数字同步码") },
                     modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
+                    singleLine = !useLink,
                     shape = RoundedCornerShape(14.dp),
                     textStyle = if (useLink) MaterialTheme.typography.bodyMedium else TextStyle(
                         fontFamily = FontFamily.Monospace, fontSize = 30.sp, letterSpacing = 8.sp, textAlign = TextAlign.Center
@@ -452,9 +483,8 @@ private fun SyncImportCard(vm: AppViewModel) {
                     ),
                     keyboardActions = KeyboardActions(onDone = { submit() })
                 )
-                OutlinedButton(onClick = { submit() }, enabled = valid && !loading,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), colors = playlistButtonColors(),
-                    modifier = Modifier.fillMaxWidth().height(48.dp), shape = RoundedCornerShape(14.dp)) {
+                SoftButton(onClick = { submit() }, enabled = valid && !loading,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)) {
                     if (loading) {
                         CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
@@ -465,8 +495,8 @@ private fun SyncImportCard(vm: AppViewModel) {
                     Text(it.message, style = MaterialTheme.typography.bodyMedium,
                         color = if (it.success) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
                 }
-                androidx.compose.material3.TextButton(onClick = { useLink = !useLink }, enabled = !loading) {
-                    Text(if (useLink) "使用六位同步码" else "使用已有同步链接")
+                SoftButton(onClick = { useLink = !useLink }, enabled = !loading) {
+                    Text(if (useLink) "使用六位同步码" else "使用链接或离线码")
                 }
                 Text("同步码 15 分钟内有效 · 导入后自动保存在本机", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -496,8 +526,7 @@ private fun ImportCard(
                     )
                 )
                 Spacer(Modifier.width(10.dp))
-                OutlinedButton(
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline), colors = playlistButtonColors(),
+                SoftButton(
                     onClick = { vm.parseAndPreview(link) },
                     enabled = link.isNotBlank()
                 ) {
@@ -516,7 +545,9 @@ private fun PlaylistCard(
     onToggle: () -> Unit,
     onPlay: () -> Unit,
     onPlayIndex: (Int) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRename: () -> Unit,
+    onFavorite: (Track) -> Unit
 ) {
     Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.animateContentSize()) {
@@ -554,19 +585,21 @@ private fun PlaylistCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onPlay) {
+                SoftIconButton(onClick = onPlay) {
                     Icon(
                         Icons.Rounded.PlayArrow, "播放全部",
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Rounded.Delete, "删除",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                var menu by remember { mutableStateOf(false) }
+                Box {
+                    SoftIconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "歌单操作") }
+                    DropdownMenu(menu, { menu = false }) {
+                        if (playlist.sourceKey.isBlank()) DropdownMenuItem(text = { Text("重命名") }, onClick = { menu = false; onRename() })
+                        DropdownMenuItem(text = { Text("删除歌单") }, onClick = { menu = false; onDelete() })
+                    }
                 }
-                IconButton(onClick = onToggle) {
+                SoftIconButton(onClick = onToggle) {
                     Icon(
                         Icons.Rounded.ExpandMore, "展开",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
@@ -574,7 +607,7 @@ private fun PlaylistCard(
                 }
             }
             AnimatedVisibility(visible = expanded) {
-                Column(Modifier.padding(bottom = 8.dp)) {
+                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     playlist.tracks.forEachIndexed { i, track ->
                         Row(
@@ -599,7 +632,8 @@ private fun PlaylistCard(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            IconButton(onClick = { onPlayIndex(i) }) {
+                            SoftButton(onClick = { onFavorite(track) }) { Text("收藏") }
+                            SoftIconButton(onClick = { onPlayIndex(i) }) {
                                 Icon(
                                     Icons.Rounded.PlayArrow, "播放",
                                     tint = MaterialTheme.colorScheme.primary
@@ -612,11 +646,3 @@ private fun PlaylistCard(
         }
     }
 }
-
-/** 歌单操作与首页榜单采用同一组浅底、细边框配色。 */
-@Composable
-private fun playlistButtonColors() = ButtonDefaults.outlinedButtonColors(
-    containerColor = lerp(MaterialTheme.colorScheme.surfaceContainer, Color(0xFF278665), .09f),
-    contentColor = MaterialTheme.colorScheme.onSurface,
-    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer
-)
