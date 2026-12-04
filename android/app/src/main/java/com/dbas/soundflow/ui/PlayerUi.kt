@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -59,20 +60,39 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     val state by vm.player.state.collectAsState()
     val track = state.currentTrack ?: return
     val palette = LocalWebColors.current
-    Row(modifier.fillMaxWidth().background(palette.panel).border(1.dp, palette.border)
-        .clickable { vm.openFullPlayer() }.padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CoverImage(track, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)))
+    var queue by remember { mutableStateOf(false) }
+    val position by produceState(vm.player.currentPositionMs(), track.lyricKey()) {
+        while (true) { value = vm.player.currentPositionMs(); delay(500) }
+    }
+    val progress = if (state.durationMs > 0) (position.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+    val shape = RoundedCornerShape(12.dp)
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+        .shadow(3.dp, shape, ambientColor = palette.shadow, spotColor = palette.shadow)
+        .clip(shape).background(palette.panel).border(1.dp, palette.border, shape)
+        .drawWithContent {
+            drawContent()
+            drawLine(palette.brandText, Offset(10.dp.toPx(), size.height - 1.dp.toPx()),
+                Offset(10.dp.toPx() + (size.width - 20.dp.toPx()) * progress, size.height - 1.dp.toPx()), 2.dp.toPx())
+        }.clickable { vm.openFullPlayer() }.padding(horizontal = 8.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        CoverImage(track, Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)))
         Column(Modifier.weight(1f)) {
-            Text(track.songName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.singers, style = MaterialTheme.typography.bodySmall, color = palette.muted,
+            Text(track.songName, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.singers, fontSize = 11.sp, color = palette.muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         SoftIconButton(onClick = vm.player::toggle) {
             Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停")
         }
-        SoftIconButton(onClick = vm.player::next) { Icon(Icons.Rounded.SkipNext, "下一首") }
+        SoftIconButton(onClick = { queue = true }) { Icon(Icons.Rounded.QueueMusic, "迷你播放器队列") }
     }
+    if (queue) AlertDialog(onDismissRequest = { queue = false }, title = { Text("播放队列（${state.queueSize}）") },
+        text = { LazyColumn(Modifier.heightIn(max = 400.dp)) {
+            itemsIndexed(state.queue) { index, item ->
+                TrackRow(item, onClick = { vm.player.playIndex(index); queue = false }, trailing = { FavoriteActions(vm, item) })
+            }
+        } }, confirmButton = { SoftButton(onClick = { queue = false }) { Text("关闭") } },
+        dismissButton = { SoftButton(onClick = { vm.player.next(); queue = false }) { Text("下一首") } })
 }
 
 @Composable
@@ -121,8 +141,8 @@ internal fun PlayerContent(
     }
     val chromeAlpha by animateFloatAsState(if (idle) .1f else 1f, tween(550), label = "控制栏淡出")
     val ambient = coverAmbient(track.coverUrl, dark)
-    val background by animateColorAsState(if (dark && spatial) Color(0xFF060607) else ambient, tween(800), label = "封面环境色")
-    val glass = if (dark) Color(0xFF090E12).copy(alpha = .58f) else palette.panel.copy(alpha = .93f)
+    val background by animateColorAsState(if (dark && spatial) palette.theater else ambient, tween(800), label = "封面环境色")
+    val glass = palette.panel.copy(alpha = if (dark) .58f else .93f)
     Box(Modifier.fillMaxSize().testTag("full-player").background(background)
         .pointerInput(Unit) {
             awaitPointerEventScope {
@@ -131,8 +151,8 @@ internal fun PlayerContent(
         }) {
         if (dark && spatial) StarScene(state.isPlaying)
         else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            if (dark) listOf(Color(0x9904080B), Color(0x6104080B), Color(0xDB04080B))
-            else listOf(Color.White.copy(alpha = .55f), Color.Transparent))))
+            if (dark) listOf(palette.theater.copy(alpha = .6f), palette.theater.copy(alpha = .38f), palette.theater.copy(alpha = .86f))
+            else listOf(palette.panel.copy(alpha = .55f), Color.Transparent))))
         // 夜间只避让刘海；系统栏临时唤出时不挤压歌词舞台。
         Column(Modifier.fillMaxSize().then(if (dark) Modifier.displayCutoutPadding() else Modifier.safeDrawingPadding())) {
             Row(Modifier.fillMaxWidth().alpha(chromeAlpha).background(glass).padding(horizontal = 12.dp, vertical = 8.dp),
@@ -195,7 +215,7 @@ internal fun PlayerContent(
                     }
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                         SoftIconButton(onClick = onPrevious) { Icon(Icons.Rounded.SkipPrevious, "上一首", Modifier.size(24.dp)) }
-                        SoftIconButton(onClick = onToggle, modifier = Modifier.size(48.dp)) {
+                        SoftIconButton(onClick = onToggle, modifier = Modifier.size(48.dp), iconSize = 24.dp) {
                             if (state.recovering) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
                             else Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停", Modifier.size(26.dp))
                         }
@@ -258,10 +278,10 @@ private fun ProgressSlider(state: PlayerState, livePos: Long, onSeek: (Long) -> 
             onValueChangeFinished = { if (dragging >= 0 && duration > 0) onSeek(dragging); dragging = -1 },
             enabled = duration > 0,
             modifier = Modifier.weight(1f).height(40.dp).semantics { contentDescription = "播放进度" },
-            thumb = { Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(BrandDark)) },
+            thumb = { Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(palette.brandText)) },
             track = { slider ->
                 Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)).background(palette.border)) {
-                    Box(Modifier.fillMaxWidth(slider.value).fillMaxHeight().background(Brush.horizontalGradient(listOf(Brand, BrandDark))))
+                    Box(Modifier.fillMaxWidth(slider.value).fillMaxHeight().background(palette.brandText))
                 }
             })
         Text(formatTime(duration), Modifier.width(38.dp), color = palette.secondaryText, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
@@ -271,6 +291,7 @@ private fun ProgressSlider(state: PlayerState, livePos: Long, onSeek: (Long) -> 
 /** 24×24 采样，与 Web 相同的饱和度/中间调权重；失败退回主题本底。 */
 @Composable
 private fun coverAmbient(url: String, dark: Boolean): Color {
+    val palette = LocalWebColors.current
     var hsl by remember(url) { mutableStateOf<FloatArray?>(null) }
     val context = LocalContext.current
     val request = remember(url) { ImageRequest.Builder(context).data(url.takeIf { it.isNotBlank() }?.let(Api::absolute)).size(24, 24).allowHardware(false).build() }
@@ -281,9 +302,10 @@ private fun coverAmbient(url: String, dark: Boolean): Color {
     // 读取 painter 状态，让抽色请求与当前封面生命周期一致。
     val loaded = painter.state
     return hsl?.let { sample ->
-        val saturation = if (dark) (sample[1] * .42f).coerceIn(.10f, .28f) else (sample[1] * .55f).coerceIn(.09f, .34f)
-        Color(ColorUtils.HSLToColor(floatArrayOf(sample[0], saturation, if (dark) .07f else .95f)))
-    } ?: if (dark) Color(0xFF0A0F13) else Color(0xFFF3F7F5)
+        val saturation = (sample[1] * .2f).coerceIn(.03f, .12f)
+        androidx.compose.ui.graphics.lerp(palette.page,
+            Color(ColorUtils.HSLToColor(floatArrayOf(sample[0], saturation, if (dark) .09f else .95f))), .28f)
+    } ?: palette.page
 }
 
 private fun extractAmbient(bitmap: Bitmap): FloatArray? = runCatching {

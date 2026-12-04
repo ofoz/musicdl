@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -31,6 +34,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dbas.soundflow.ui.*
@@ -82,29 +88,19 @@ fun SoundFlowApp(vm: AppViewModel) {
             if (!vm.showFullPlayer) {
                 Column {
                     MiniPlayerBar(vm)
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
-                        NavigationBarItem(
-                            selected = tab == Tabs.SEARCH,
-                            onClick = { tab = Tabs.SEARCH },
-                            icon = {
-                                Icon(
-                                    if (tab == Tabs.SEARCH) Icons.Filled.Search else Icons.Outlined.Search,
-                                    "搜索"
-                                )
-                            },
-                            label = { Text("搜索") }
-                        )
-                        NavigationBarItem(
-                            selected = tab == Tabs.PLAYLIST,
-                            onClick = { tab = Tabs.PLAYLIST },
-                            icon = {
-                                Icon(
-                                    if (tab == Tabs.PLAYLIST) Icons.Filled.LibraryMusic else Icons.Outlined.LibraryMusic,
-                                    "歌单"
-                                )
-                            },
-                            label = { Text("歌单") }
-                        )
+                    Row(Modifier.fillMaxWidth().background(LocalWebColors.current.page)
+                        .navigationBarsPadding().height(56.dp)) {
+                        listOf(Tabs.SEARCH to "发现", Tabs.PLAYLIST to "我的歌单").forEach { (destination, label) ->
+                            Column(Modifier.weight(1f).fillMaxHeight()
+                                .selectable(tab == destination, role = Role.Tab, onClick = { tab = destination }),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center) {
+                                val color = if (tab == destination) LocalWebColors.current.brandText else LocalWebColors.current.muted
+                                Icon(if (destination == Tabs.SEARCH) Icons.Outlined.Explore else Icons.Outlined.LibraryMusic,
+                                    null, Modifier.size(20.dp), tint = color)
+                                Text(label, fontSize = 11.sp, color = color)
+                            }
+                        }
                     }
                 }
             }

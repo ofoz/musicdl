@@ -14,47 +14,50 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-val Brand = Color(0xFF10B981)
-val BrandDark = Color(0xFF059669)
+val Brand = Color(0xFF829A87)
+val BrandDark = Color(0xFF526B5C)
 
-/** 与 Web style.css 的 --dk-*、buttons.css 的 --action-* 一一对应。 */
+/** 已确认的暖瓷灰绿 / 石墨雾绿色板，统一页面、表单与操作组件。 */
 @Immutable
 data class WebColors(val dark: Boolean) {
-    val page = if (dark) Color(0xFF1B2129) else Color(0xFFF8FAFC)
-    val panel = if (dark) Color(0xFF232A33) else Color.White
-    val input = if (dark) Color(0xFF2B333D) else Color(0xFFF8FAFC)
-    val elevated = if (dark) Color(0xFF333C47) else Color(0xFFF1F5F9)
-    val border = if (dark) Color(0xFF3A4551) else Color(0xFFE2E8F0)
-    val text = if (dark) Color(0xFFE6ECF3) else Color(0xFF1E293B)
-    val secondaryText = if (dark) Color(0xFFC3CDD8) else Color(0xFF475569)
-    val muted = if (dark) Color(0xFFA9B5C2) else Color(0xFF64748B)
-    val brandText = if (dark) Color(0xFF6EE7B7) else Color(0xFF047857)
-    val actionStart = if (dark) panel else Color(0xFFFBFDFC)
-    val actionEnd = if (dark) Color(0xFF24362F) else Color(0xFFEDF7F1)
-    val actionBorder = if (dark) Color(0xFF37483F) else Color(0xFFDBE9E2)
-    val actionText = if (dark) Color(0xFFBFD7CA) else Color(0xFF356452)
-    val actionHover = if (dark) Color(0xFF2C3F35) else Color(0xFFE9F4ED)
-    val actionActive = if (dark) Color(0xFF32483B) else Color(0xFFE1EFE7)
-    val actionSelected = if (dark) Color(0xFF30493A) else Color(0xFFE3F1E9)
-    val actionSelectedBorder = if (dark) Color(0xFF719D85) else Color(0xFF82B49A)
-    val actionFocus = if (dark) Color(0xFF89BFA1) else Color(0xFF6EAC91)
-    val pageBrush get() = Brush.linearGradient(if (dark) listOf(page, page)
-        else listOf(page, Color(0xFFF4FCF8), Color(0xFFF2FCFA)))
-    val actionBrush get() = Brush.linearGradient(listOf(actionStart, actionEnd))
-    val lyric = if (dark) Color(0xFF7C8B9B).copy(alpha = .55f) else Color(0xFF5B6A7A).copy(alpha = .74f)
-    val lyricAdjacent = if (dark) Color(0xFF94A2B0).copy(alpha = .78f) else Color(0xFF3F4E5E).copy(alpha = .92f)
-    val lyricActive = if (dark) Color(0xFFDFE7EF) else BrandDark
+    val page = if (dark) Color(0xFF181B1A) else Color(0xFFF3F2EE)
+    val panel = if (dark) Color(0xFF222624) else Color(0xFFFBFAF7)
+    val input = if (dark) Color(0xFF222725) else Color(0xFFE9EAE4)
+    val elevated = if (dark) Color(0xFF2B322D) else Color(0xFFECEFE7)
+    val border = if (dark) Color(0xFF363E38) else Color(0xFFD8DCD4)
+    val text = if (dark) Color(0xFFE5E8E2) else Color(0xFF303631)
+    val secondaryText = if (dark) Color(0xFFC2CEC3) else Color(0xFF4A5E50)
+    val muted = if (dark) Color(0xFFA1ABA3) else Color(0xFF686F68)
+    val brandText = if (dark) Color(0xFFB3C8B7) else BrandDark
+    val actionStart = if (dark) Color(0xFF2B322D) else Color(0xFFF9FAF5)
+    val actionEnd = if (dark) Color(0xFF252C27) else Color(0xFFECEFE7)
+    val actionBorder = border
+    val actionText = secondaryText
+    val actionHover = if (dark) Color(0xFF343E36) else Color(0xFFE3E8DE)
+    val actionActive = if (dark) Color(0xFF3B483E) else Color(0xFFDCE4D8)
+    val actionSelected = actionHover
+    val actionSelectedBorder = if (dark) Color(0xFF687E6C) else Color(0xFF8A9E8D)
+    val actionFocus = brandText
+    val highlight = Color.White.copy(alpha = if (dark) .043f else .79f)
+    val shadow = Color.Black.copy(alpha = if (dark) .15f else .045f)
+    val disabledText = if (dark) Color(0xFF737D75) else Color(0xFF92978F)
+    val theater = if (dark) Color(0xFF111513) else Color(0xFFEEEEE8)
+    val pageBrush get() = Brush.verticalGradient(listOf(page, page))
+    val actionBrush get() = Brush.verticalGradient(listOf(actionStart, actionEnd))
+    val lyric = muted.copy(alpha = if (dark) .55f else .75f)
+    val lyricAdjacent = muted.copy(alpha = .92f)
+    val lyricActive = if (dark) text else brandText
 }
 
 val LocalWebColors = staticCompositionLocalOf { WebColors(false) }
 
 private fun webColorScheme(p: WebColors): ColorScheme {
-    val accent = if (p.dark) Color(0xFF34D399) else BrandDark
-    val tint = if (p.dark) Color(0xFF203C39) else Color(0xFFECFDF5)
+    val accent = p.brandText
+    val tint = p.input
     val error = if (p.dark) Color(0xFFFDA4AF) else Color(0xFFE11D48)
     val base = if (p.dark) darkColorScheme() else lightColorScheme()
     return base.copy(
-        primary = accent, onPrimary = if (p.dark) Color(0xFF042F2E) else Color.White,
+        primary = accent, onPrimary = if (p.dark) p.page else p.panel,
         primaryContainer = tint, onPrimaryContainer = p.brandText, inversePrimary = BrandDark,
         secondary = p.actionText, onSecondary = p.panel,
         secondaryContainer = p.actionSelected, onSecondaryContainer = p.actionText,
@@ -69,8 +72,8 @@ private fun webColorScheme(p: WebColors): ColorScheme {
         surfaceTint = Color.Transparent, outline = p.border, outlineVariant = p.border,
         error = error, onError = if (p.dark) Color(0xFF4C0519) else Color.White,
         errorContainer = if (p.dark) Color(0xFF3D2C35) else Color(0xFFFFF1F2), onErrorContainer = error,
-        inverseSurface = if (p.dark) Color(0xFFE6ECF3) else Color(0xFF232A33),
-        inverseOnSurface = if (p.dark) Color(0xFF1E293B) else Color(0xFFE6ECF3), scrim = Color.Black
+        inverseSurface = if (p.dark) Color(0xFFF3F2EE) else Color(0xFF222624),
+        inverseOnSurface = if (p.dark) Color(0xFF303631) else Color(0xFFE5E8E2), scrim = Color.Black
     )
 }
 

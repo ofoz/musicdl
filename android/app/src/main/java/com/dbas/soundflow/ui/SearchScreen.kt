@@ -3,6 +3,8 @@ package com.dbas.soundflow.ui
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,8 +44,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.dbas.soundflow.AppViewModel
 import com.dbas.soundflow.data.Api
@@ -72,47 +80,43 @@ fun SearchScreen(vm: AppViewModel) {
         dismissButton = { SoftButton(onClick = { vm.selectSources(vm.sources.filter { it.isDefault }.map { it.id }.toSet()) }) { Text("恢复默认") } })
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("SoundFlow", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = LocalWebColors.current.brandText)
             SoftButton(onClick = { sourceDialog = true }) { Text("音源 ${vm.selectedSources.size}") }
             ThemeButton(vm)
         }
         // 搜索框
-        TextField(
+        val palette = LocalWebColors.current
+        BasicTextField(
             value = keyword,
             onValueChange = { keyword = it; if (it.isBlank()) vm.search("") },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            placeholder = { Text("搜索歌曲、歌手…") },
-            leadingIcon = { Icon(Icons.Rounded.Search, null, tint = MaterialTheme.colorScheme.primary) },
-            trailingIcon = {
-                if (state == AppViewModel.SearchState.Searching) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                if (state != AppViewModel.SearchState.Searching) {
-                    SoftIconButton(onClick = { vm.search(keyword) }) {
-                        Icon(Icons.Rounded.Search, "搜索", tint = MaterialTheme.colorScheme.primary)
+                .padding(horizontal = 16.dp, vertical = 4.dp).height(44.dp)
+                .clip(RoundedCornerShape(12.dp)).background(palette.input),
+            textStyle = TextStyle(color = palette.text, fontSize = 14.sp, lineHeight = 20.sp),
+            cursorBrush = SolidColor(palette.brandText),
+            decorationBox = { field ->
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SoftIconButton(onClick = { vm.search(keyword) }, borderless = true,
+                        enabled = state != AppViewModel.SearchState.Searching) {
+                        Icon(Icons.Rounded.Search, "搜索", Modifier.size(18.dp), tint = palette.muted)
+                    }
+                    Box(Modifier.weight(1f)) {
+                        if (keyword.isEmpty()) Text("搜索歌曲、歌手…", color = palette.muted, fontSize = 14.sp)
+                        field()
+                    }
+                    if (state == AppViewModel.SearchState.Searching) {
+                        CircularProgressIndicator(Modifier.padding(end = 12.dp).size(18.dp), strokeWidth = 2.dp)
                     }
                 }
             },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                 imeAction = androidx.compose.ui.text.input.ImeAction.Search
             ),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(
                 onSearch = { vm.search(keyword) }
-            ),
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
             )
         )
 
@@ -145,10 +149,7 @@ fun SearchScreen(vm: AppViewModel) {
         // 结果列表
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = 12.dp, end = 12.dp, bottom = 120.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp)
         ) {
             itemsIndexed(results, key = { i, t -> "${t.token}_$i" }) { index, track ->
                 TrackRow(track = track, onClick = { vm.playFromSearch(index) }, trailing = { FavoriteActions(vm, track) })
@@ -158,25 +159,17 @@ fun SearchScreen(vm: AppViewModel) {
 }
 
 @Composable
-fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
-    Card(
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .animateContentSize()
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-        ) {
+fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null, rank: Int? = null) {
+    val palette = LocalWebColors.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .clickable(onClick = onClick).padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (rank != null) Text("$rank", Modifier.width(22.dp), fontSize = 11.sp, color = palette.muted)
             // 封面
             Box(
                 Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(7.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer)
             ) {
                 AsyncImage(
@@ -187,22 +180,21 @@ fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Uni
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(track.songName, style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(2.dp))
-                Text(listOf(track.singers, track.sourceLabel).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text(track.songName, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(listOf(track.singers, track.duration, track.sourceShort.ifBlank { track.sourceLabel }).filter { it.isNotBlank() }.joinToString(" · "),
+                        Modifier.weight(1f, fill = false), fontSize = 11.sp, color = palette.muted,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (track.lossless) QualityBadge(track.qualityLabel.ifEmpty { "无损" })
-                    Text(track.duration, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             if (trailing != null) {
-                Spacer(Modifier.width(4.dp))
                 trailing()
             }
         }
+        androidx.compose.material3.HorizontalDivider(color = palette.border.copy(alpha = .5f), thickness = .5.dp)
     }
 }
 
@@ -210,13 +202,14 @@ fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Uni
 fun QualityBadge(text: String) {
     Box(
         Modifier
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(LocalWebColors.current.input)
+            .border(.5.dp, LocalWebColors.current.border, RoundedCornerShape(3.dp))
+            .padding(horizontal = 3.dp),
     ) {
         Text(
             text,
-            style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
             color = MaterialTheme.colorScheme.onPrimaryContainer
         )
     }
