@@ -133,6 +133,10 @@ class PlayerAppearanceDeviceTest {
         }
         fun windowScreenshot(name: String) {
             val instrumentation = InstrumentationRegistry.getInstrumentation()
+            // 系统 Insets 先更新，合成器画面随后提交；等待主题重绘与系统栏动画结束。
+            compose.waitForIdle()
+            instrumentation.waitForIdleSync()
+            android.os.SystemClock.sleep(500)
             val folder = File(instrumentation.targetContext.filesDir, "parity-screenshots").apply { mkdirs() }
             val bitmap = instrumentation.uiAutomation.takeScreenshot()
             assertNotNull("必须取得包含系统栏的整屏截图", bitmap)
