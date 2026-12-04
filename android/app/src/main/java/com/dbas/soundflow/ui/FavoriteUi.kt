@@ -43,7 +43,7 @@ fun FavoriteDialog(vm: AppViewModel, track: Track) {
                         }
                     }
                 }
-                OutlinedTextField(name, { name = it.take(40) }, label = { Text("新建歌单并收藏") }, singleLine = true)
+                OutlinedTextField(name, { name = it.take(40) }, colors = webInputColors(), label = { Text("新建歌单并收藏") }, singleLine = true)
                 SoftButton(onClick = { vm.createPlaylist(name, track); name = "" }, enabled = name.isNotBlank()) { Text("创建并收藏") }
             }
         }, confirmButton = { SoftButton(onClick = { vm.favoriteTarget = null }) { Text("完成") } })

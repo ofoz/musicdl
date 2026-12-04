@@ -1,0 +1,132 @@
+package com.dbas.soundflow.ui
+
+import android.graphics.Bitmap
+import android.view.View
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
+import com.dbas.soundflow.AppViewModel
+import com.dbas.soundflow.data.*
+import com.dbas.soundflow.playback.PlayerState
+import java.io.File
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+
+/** 用确定的曲目与歌词核对真实播放器布局、控制回调和系统栏，独立于网络音源。 */
+class PlayerAppearanceDeviceTest {
+    @get:Rule val compose = createComposeRule()
+    private val track = Track(songName = "沿着晚风，听见下一站的风景", singers = "SoundFlow · 音乐奇遇", sourceLabel = "网易云音乐", ext = "flac", lossless = true)
+    private val lyrics = AppViewModel.LyricState(document = Lyrics(listOf(
+        LyricLine(0, "风从远方来"), LyricLine(10000, "把今天写成一首歌"),
+        LyricLine(20000, "沿着晚风，听见下一站的风景"), LyricLine(30000, "等一束星光落在身旁"),
+        LyricLine(40000, "让熟悉的旋律慢慢响起"), LyricLine(50000, "下一首，再出发")
+    ), timed = true))
+    private var next = 0
+    private var previous = 0
+    private var toggled = 0
+    private var seek = -1L
+    private var spatial by mutableStateOf(true)
+    private var playerState by mutableStateOf(PlayerState(currentTrack = track, durationMs = 180000, queueSize = 6))
+
+    @Composable private fun Player(onClose: () -> Unit = {}, theme: @Composable () -> Unit = {}) {
+        PlayerContent(playerState, lyrics, 25000, spatial, { spatial = it }, onClose,
+            { previous++ }, { toggled++ }, { next++ }, {}, {}, {}, { seek = it }, {}, {}, theme, { Text("收藏") })
+    }
+    private fun screenshot(name: String) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val image = compose.onNodeWithTag("screen").captureToImage().asAndroidBitmap()
+        val folder = File(context.filesDir, "parity-screenshots").apply { mkdirs() }
+        File(folder, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun compactPlayerMatchesWebDayAndNightWithoutClippingControls() {
+        var dark by mutableStateOf(false)
+        compose.setContent { SoundFlowTheme(if (dark) "dark" else "light", fullscreen = true) {
+            Box(Modifier.width(320.dp).fillMaxHeight().testTag("screen")) {
+                Player(theme = { SoftIconButton(onClick = { dark = !dark }, modifier = Modifier.size(40.dp), borderless = true) { Icon(Icons.Rounded.LightMode, "测试切换主题") } })
+            }
+        } }
+        compose.onNodeWithTag("player-cover").assertIsDisplayed()
+        compose.onNodeWithTag("player-lyrics").assertIsDisplayed()
+        listOf("上一首", "播放/暂停", "下一首", "音量", "收起播放器", "列表循环").forEach {
+            compose.onNodeWithContentDescription(it).assertIsDisplayed()
+        }
+        val left = compose.onNodeWithContentDescription("上一首").fetchSemanticsNode().boundsInRoot
+        val center = compose.onNodeWithContentDescription("播放/暂停").fetchSemanticsNode().boundsInRoot
+        val right = compose.onNodeWithContentDescription("下一首").fetchSemanticsNode().boundsInRoot
+        assertTrue("播放按钮居中", kotlin.math.abs(center.center.x - (left.center.x + right.center.x) / 2) < 2)
+        compose.onNodeWithContentDescription("下一首").performClick()
+        compose.onNodeWithContentDescription("上一首").performClick()
+        compose.onNodeWithContentDescription("播放/暂停").performClick()
+        assertEquals(1, next); assertEquals(1, previous); assertEquals(1, toggled)
+        screenshot("player-320-light")
+        compose.onNodeWithContentDescription("测试切换主题").performClick()
+        compose.onNodeWithTag("player-cover").assertDoesNotExist()
+        compose.onNodeWithTag("player-spatial-lyrics").assertIsDisplayed()
+        screenshot("player-320-dark-3d")
+        compose.onNodeWithContentDescription("切换 3D 歌词").performClick()
+        compose.onNodeWithTag("player-lyrics").assertIsDisplayed()
+        screenshot("player-320-dark-2d")
+        compose.onAllNodesWithText("沿着晚风，听见下一站的风景", useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    @Test fun darkPlayerHidesSystemBarsAndRestoresThemOnThemeChangeAndClose() {
+        var dark by mutableStateOf(false)
+        var opened by mutableStateOf(true)
+        lateinit var view: View
+        compose.setContent { SoundFlowTheme(if (dark) "dark" else "light", fullscreen = opened) {
+            view = LocalView.current
+            Box(Modifier.fillMaxSize().testTag("screen")) {
+                if (opened) Player(onClose = { opened = false }) else Text("已收起播放器")
+            }
+        } }
+        fun assertBars(hidden: Boolean) {
+            compose.waitUntil(5000) {
+                var matched = false
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    val flags = view.context.activity()!!.window.decorView.systemUiVisibility
+                    matched = ((flags and View.SYSTEM_UI_FLAG_FULLSCREEN != 0) == hidden &&
+                        (flags and View.SYSTEM_UI_FLAG_HIDE_NAVIGATION != 0) == hidden)
+                }
+                matched
+            }
+        }
+        assertBars(false)
+        compose.runOnIdle { dark = true }; assertBars(true)
+        compose.runOnIdle { dark = false }; assertBars(false)
+        compose.runOnIdle { dark = true }; assertBars(true)
+        compose.onNodeWithContentDescription("收起播放器").performClick()
+        compose.onNodeWithText("已收起播放器").assertIsDisplayed()
+        assertBars(false)
+    }
+
+    @Test fun widePlayerPlacesCoverBesideLyricsAndPreservesSeeking() {
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(.5f)) {
+                SoundFlowTheme("light") {
+                    Box(Modifier.size(700.dp, 360.dp).testTag("screen")) { Player() }
+                }
+            }
+        }
+        val cover = compose.onNodeWithTag("player-cover").fetchSemanticsNode().boundsInRoot
+        val lyric = compose.onNodeWithTag("player-lyrics").fetchSemanticsNode().boundsInRoot
+        assertTrue("横屏封面在歌词左侧", cover.right <= lyric.left)
+        compose.onNodeWithContentDescription("播放进度").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(.5f) }
+        compose.runOnIdle { assertEquals(90000L, seek) }
+        screenshot("player-700-landscape-light")
+    }
+}

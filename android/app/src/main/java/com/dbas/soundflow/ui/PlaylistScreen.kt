@@ -105,7 +105,7 @@ fun PlaylistScreen(vm: AppViewModel) {
     var clearAll by remember { mutableStateOf(false) }
     if (editing != null || create) AlertDialog(onDismissRequest = { editing = null; create = false },
         title = { Text(if (create) "新建歌单" else "重命名歌单") },
-        text = { OutlinedTextField(name, { name = it.take(40) }, singleLine = true, label = { Text("歌单名称") }) },
+        text = { OutlinedTextField(name, { name = it.take(40) }, colors = webInputColors(), singleLine = true, label = { Text("歌单名称") }) },
         confirmButton = { SoftButton(onClick = {
             if (create) vm.createPlaylist(name) else editing?.let { vm.renamePlaylist(it.stableKey, name) }
             editing = null; create = false
@@ -472,7 +472,7 @@ private fun SyncImportCard(vm: AppViewModel) {
         AnimatedVisibility(visible = showInput) {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("在另一台设备生成同步码，或粘贴同步链接、SF1 码和 JSON 备份。", style = MaterialTheme.typography.bodyMedium)
-                OutlinedTextField(
+                OutlinedTextField(colors = webInputColors(),
                     value = if (useLink) legacyLink else code,
                     onValueChange = { value ->
                         if (useLink) legacyLink = value else code = value.filter { it in '0'..'9' }.take(6)
@@ -522,9 +522,9 @@ private fun ImportCard(
     var customName by remember { mutableStateOf("") }
     Card(shape = RoundedCornerShape(16.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(value = link, onValueChange = onLinkChange, modifier = Modifier.fillMaxWidth(),
+            OutlinedTextField(colors = webInputColors(), value = link, onValueChange = onLinkChange, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("粘贴歌单分享链接") }, singleLine = true)
-            OutlinedTextField(value = customName, onValueChange = { customName = it.take(40) }, modifier = Modifier.fillMaxWidth(),
+            OutlinedTextField(colors = webInputColors(), value = customName, onValueChange = { customName = it.take(40) }, modifier = Modifier.fillMaxWidth(),
                 placeholder = { Text("歌单名称（可选）") }, singleLine = true)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 SoftButton(onClick = { vm.enqueuePlaylist(link, customName); onLinkChange(""); customName = "" }, enabled = link.isNotBlank()) { Text("后台导入") }

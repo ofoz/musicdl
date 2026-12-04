@@ -6,6 +6,10 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
@@ -27,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.dbas.soundflow.ui.*
 import androidx.compose.runtime.LaunchedEffect
@@ -50,7 +55,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val vm: AppViewModel = viewModel()
-            SoundFlowTheme(vm.theme) { SoundFlowApp(vm) }
+            SoundFlowTheme(vm.theme, fullscreen = vm.showFullPlayer) { SoundFlowApp(vm) }
         }
     }
 }
@@ -70,11 +75,13 @@ fun SoundFlowApp(vm: AppViewModel) {
     } }
     var tab by remember { mutableIntStateOf(Tabs.SEARCH) }
     Scaffold(
+        modifier = Modifier.background(LocalWebColors.current.pageBrush),
+        containerColor = Color.Transparent,
         bottomBar = {
             if (!vm.showFullPlayer) {
                 Column {
                     MiniPlayerBar(vm)
-                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+                    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer, tonalElevation = 0.dp) {
                         NavigationBarItem(
                             selected = tab == Tabs.SEARCH,
                             onClick = { tab = Tabs.SEARCH },
@@ -102,7 +109,7 @@ fun SoundFlowApp(vm: AppViewModel) {
             }
         }
     ) { padding ->
-        Box(Modifier.padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding)) {
             when (tab) {
                 Tabs.SEARCH -> SearchScreen(vm)
                 Tabs.PLAYLIST -> PlaylistScreen(vm)

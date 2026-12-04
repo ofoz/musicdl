@@ -142,23 +142,15 @@ fun ChartsHome(vm: AppViewModel) {
 @Composable
 private fun ChartTile(chart: MusicChart, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val accent = when (chart.tone) {
-        "teal" -> Color(0xFF31867F)
-        "sage" -> Color(0xFF62816A)
-        "forest" -> Color(0xFF437665)
-        else -> Color(0xFF278665)
-    }
+    val palette = LocalWebColors.current
     Card(
         onClick = onClick, modifier = modifier.semantics { this.selected = selected },
-        shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(1.dp, colors.outline),
-        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer, contentColor = colors.onSurface)
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, palette.actionBorder),
+        colors = CardDefaults.cardColors(containerColor = colors.surfaceContainer, contentColor = palette.actionText)
     ) {
         Column(
-            Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
-                lerp(colors.surfaceContainer, accent, .04f),
-                lerp(colors.surfaceContainer, accent, .09f)
-            )))
+            Modifier.fillMaxWidth().background(palette.actionBrush)
                 .padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {

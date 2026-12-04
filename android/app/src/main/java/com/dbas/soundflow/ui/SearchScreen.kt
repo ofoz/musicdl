@@ -73,7 +73,7 @@ fun SearchScreen(vm: AppViewModel) {
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("SoundFlow", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            Text("SoundFlow", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = LocalWebColors.current.brandText)
             SoftButton(onClick = { sourceDialog = true }) { Text("音源 ${vm.selectedSources.size}") }
             ThemeButton(vm)
         }
@@ -109,8 +109,8 @@ fun SearchScreen(vm: AppViewModel) {
                 onSearch = { vm.search(keyword) }
             ),
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
                 focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
                 unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
             )

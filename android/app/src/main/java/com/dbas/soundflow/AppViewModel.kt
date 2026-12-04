@@ -149,6 +149,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         AppJson.decodeFromString<JsonObject>(preferences.getString("backup_preferences", "{}")!!)
     }.getOrDefault(JsonObject(emptyMap()))
 
+    var spatialLyrics by mutableStateOf(preferences.getBoolean("spatial_lyrics", true))
+        private set
+    fun chooseSpatialLyrics(value: Boolean) { spatialLyrics = value; preferences.edit().putBoolean("spatial_lyrics", value).apply() }
+
     fun chooseTheme(value: String) { theme = value; preferences.edit().putString("theme", value).apply() }
     fun toggleDrawSound() { drawSound = !drawSound; preferences.edit().putBoolean("draw_sound", drawSound).apply() }
     fun setSort(value: PlaylistSort) { playlistSort = value; preferences.edit().putString("sort", value.name).apply() }
