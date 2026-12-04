@@ -13,12 +13,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.dbas.soundflow.AppViewModel
@@ -155,24 +154,29 @@ class PlayerAppearanceDeviceTest {
         windowScreenshot("system-bars-player-closed")
     }
 
+    @OptIn(ExperimentalTestApi::class)
     @Test fun widePlayerPlacesCoverBesideLyricsAndPreservesSeeking() {
         var dark by mutableStateOf(false)
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(.5f)) {
+            // 同步模拟尺寸与测量环境，避免只覆盖密度时被真实窗口的 Insets 裁切。
+            DeviceConfigurationOverride(DeviceConfigurationOverride.ForcedSize(DpSize(700.dp, 360.dp))) {
                 SoundFlowTheme(if (dark) "dark" else "light", fullscreen = true) {
                     Box(Modifier.size(700.dp, 360.dp).testTag("screen")) { Player() }
                 }
             }
         }
+        compose.onNodeWithTag("player-cover").assertIsDisplayed()
+        compose.onNodeWithTag("player-lyrics").assertIsDisplayed()
         val cover = compose.onNodeWithTag("player-cover").fetchSemanticsNode().boundsInRoot
         val lyric = compose.onNodeWithTag("player-lyrics").fetchSemanticsNode().boundsInRoot
+        assertTrue("横屏封面与歌词区域必须非空", cover.width > 0 && cover.height > 0 && lyric.width > 0 && lyric.height > 0)
         assertTrue("横屏封面在歌词左侧", cover.right <= lyric.left)
         compose.onNodeWithContentDescription("播放进度").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(.5f) }
         compose.runOnIdle { assertEquals(90000L, seek) }
         screenshot("player-700-landscape-light")
         compose.runOnIdle { dark = true }
         compose.onNodeWithTag("player-cover").assertDoesNotExist()
-        compose.onNodeWithTag("player-spatial-lyrics").assertIsDisplayed()
         screenshot("player-700-landscape-dark")
+        compose.onNodeWithTag("player-spatial-lyrics").assertIsDisplayed()
     }
 }
