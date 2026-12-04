@@ -153,18 +153,20 @@ internal fun PlayerContent(
                 }
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                val availableWidth = maxWidth
+                val availableHeight = maxHeight
                 if (dark) {
                     LyricsPane(lyrics, position, onRetryLyrics, onSeek, spatial = spatial)
-                } else if (maxWidth >= 600.dp || maxWidth > maxHeight * 1.35f) {
+                } else if (availableWidth >= 600.dp || availableWidth > availableHeight * 1.35f) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        CoverCard(track, state.isPlaying, Modifier.weight(.43f), minOf(maxHeight - 60.dp, maxWidth * .36f).coerceAtLeast(80.dp))
+                        CoverCard(track, state.isPlaying, Modifier.weight(.43f), minOf(availableHeight - 60.dp, availableWidth * .36f).coerceAtLeast(80.dp))
                         Box(Modifier.weight(.57f).fillMaxHeight()) { LyricsPane(lyrics, position, onRetryLyrics, onSeek) }
                     }
                 } else {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CoverCard(track, state.isPlaying, Modifier.fillMaxWidth(), minOf(240.dp, maxWidth * .60f, maxHeight * .43f))
+                        CoverCard(track, state.isPlaying, Modifier.fillMaxWidth(), minOf(240.dp, availableWidth * .60f, availableHeight * .43f))
                         Box(Modifier.weight(1f).fillMaxWidth()) { LyricsPane(lyrics, position, onRetryLyrics, onSeek) }
                     }
                 }
