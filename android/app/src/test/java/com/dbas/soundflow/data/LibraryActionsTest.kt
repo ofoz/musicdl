@@ -37,6 +37,7 @@ class LibraryActionsTest {
         assertTrue(PlaylistDraw.useNetwork(false, listOf(Playlist("解析失败", listOf(song), status = "error"))))
         val pool = (0..39).map { Playlist("歌单 $it", listOf(song)) }
         assertFalse(PlaylistDraw.useNetwork(false, pool))
+        assertFalse(PlaylistDraw.useNetwork(false, listOf(pool.first().copy(status = ""))))
         assertTrue(PlaylistDraw.useNetwork(true, pool))
         val last = pool.last()
         repeat(30) {

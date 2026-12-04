@@ -138,6 +138,8 @@ QQ 音乐的手机 App 授权已有用户实测成功记录；QQ、汽水有真�
 
 Android 工程位于 [android/](android/)，使用 Kotlin、Jetpack Compose、Media3 和 OkHttp，最低系统版本为 Android 7.0（API 24）。当前版本号以 [app/build.gradle](android/app/build.gradle) 为准。
 
+**2.3.0 同步网页功能**：随机歌单抽卡与音效、收藏及本地歌单管理、连续后台导入、双向同步码和 JSON 备份、扫码及图片识别、播放模式和队列、音量、手动日夜主题。完整入口见 [网页与安卓功能对照](docs/android-web-parity.md)。
+
 **APK 只在 GitHub Actions 构建。禁止在本机运行生成 APK 的 Gradle 任务，也不要为本机构建安装或配置 Android SDK。**
 
 1. 打开 [Build Android APK](https://github.com/ofoz/musicdl/actions/workflows/build-apk.yml)。
@@ -151,7 +153,7 @@ adb install -r /实际下载目录/app-debug.apk
 adb shell am start -n com.dbas.soundflow/.MainActivity
 ```
 
-CI 使用固定调试签名，相同包名与签名的版本可覆盖安装并保留应用数据。构建还提供 `SoundFlow-device-tests` 和 `SoundFlow-test-reports`；生成设备测试 APK 不等于已经执行真机测试。
+CI 使用固定调试签名，相同包名与签名的版本可覆盖安装并保留应用数据。构建还提供 `SoundFlow-device-tests`、`SoundFlow-test-reports` 和 `SoundFlow-native-verification`。工作流会在 Android 29 模拟器执行原生界面、歌单持久化和系统媒体控制测试并保存截图；模拟器结果不替代手机扫码、音效和厂商后台管理的真机验收。
 
 客户端后端地址定义在 [Api.kt](android/app/src/main/java/com/dbas/soundflow/data/Api.kt) 的 `BASE_URL`，默认指向 `https://music.dbas.fun`。如需连接自建服务，应修改该地址后提交，并通过 GitHub Actions 重新构建；当前没有界面内修改服务器地址的设置。
 

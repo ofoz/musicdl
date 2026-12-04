@@ -235,7 +235,7 @@ fun PlaylistScreen(vm: AppViewModel) {
 private fun PlatformAccountCard(vm: AppViewModel) {
     val state by vm.accountUi.collectAsState()
     val context = LocalContext.current
-    LaunchedEffect(Unit) { vm.loadPlatformAccounts() }
+    LaunchedEffect(Unit) { vm.loadPlatformAccounts(force = true) }
     val selectedIndex = state.platforms.indexOfFirst { it.id == state.selectedPlatform }.coerceAtLeast(0)
     val platform = state.platforms.getOrNull(selectedIndex)
     val qr = state.qr

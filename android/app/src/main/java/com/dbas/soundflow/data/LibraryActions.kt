@@ -40,7 +40,7 @@ fun renamePlaylist(playlists: List<Playlist>, key: String, name: String): List<P
 
 object PlaylistDraw {
     private val random = SecureRandom()
-    fun playable(playlists: List<Playlist>) = playlists.filter { it.status == "ready" && it.tracks.any { t -> t.songName.isNotBlank() } }
+    fun playable(playlists: List<Playlist>) = playlists.filter { it.status in listOf("", "ready") && it.tracks.any { t -> t.songName.isNotBlank() } }
     fun useNetwork(requestNetwork: Boolean, playlists: List<Playlist>) = requestNetwork || playable(playlists).isEmpty()
     fun choose(pool: List<Playlist>): Playlist { require(pool.isNotEmpty()) { "没有可抽取的歌单" }; return pool[random.nextInt(pool.size)] }
     fun deck(pool: List<Playlist>, winner: Playlist): List<Playlist> =

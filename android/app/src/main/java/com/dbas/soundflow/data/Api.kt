@@ -40,10 +40,12 @@ object Api {
 
     private suspend inline fun <reified T> getChartJson(path: String): T = withContext(Dispatchers.IO) {
         client.newCall(Request.Builder().url("$BASE_URL$path").build()).execute().use { response ->
+            val raw = response.body?.string() ?: error("服务返回空数据，请重试")
             check(response.isSuccessful) {
-                "榜单暂时无法加载，请稍后重试"
+                runCatching { json.decodeFromString<AccountErrorResponse>(raw).error }.getOrNull()
+                    ?.takeIf { it.isNotBlank() } ?: "内容暂时无法加载，请稍后重试"
             }
-            json.decodeFromString<T>(response.body?.string() ?: error("榜单返回空数据"))
+            json.decodeFromString<T>(raw)
         }
     }
 
