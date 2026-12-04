@@ -256,7 +256,7 @@ class Qishui {
   async tracks(id, offset) {
     const playlist = this.catalog.get(id);
     if (!playlist) throw new PublicError('歌单目录已变化，请重新读取目录', 409);
-    if (offset === 0) this.positions.set(id, { offset: 0, cursor: '0', seen: new Set(['0']), total: null });
+    if (offset === 0) this.positions.set(id, { offset: 0, cursor: '0', seen: new Set(['0']), reportedTotal: null });
     const position = this.positions.get(id);
     if (!position || position.offset !== offset) throw new PublicError('歌单分页上下文已失效，请重新同步', 409);
     if (!this.sessions.get() || !this.state.profile) loginRequired();
@@ -267,15 +267,19 @@ class Qishui {
     if (!Array.isArray(rows) || ![true, false, 0, 1].includes(data.has_more)) incomplete();
     const base = data.playlist?.base_info;
     if (base?.id && String(base.id) !== id) incomplete();
-    const total = qishuiCount(data.playlist) ?? position.total ?? playlist.count ?? null;
-    if (position.total !== null && total !== position.total) incomplete();
+    const reportedTotal = qishuiCount(data.playlist);
+    if (position.reportedTotal !== null && reportedTotal !== null && reportedTotal !== position.reportedTotal) incomplete();
+    if (position.reportedTotal === null && reportedTotal !== null) position.reportedTotal = reportedTotal;
     const nextOffset = offset + rows.length;
     if (data.has_more) {
       const next = String(data.next_cursor ?? '');
-      if (!rows.length || !next || position.seen.has(next) || (total !== null && nextOffset >= total)) incomplete();
-      position.seen.add(next); position.cursor = next; position.offset = nextOffset; position.total = total;
+      if (!rows.length || !next || position.seen.has(next)) incomplete();
+      position.seen.add(next); position.cursor = next; position.offset = nextOffset;
     } else this.positions.delete(id);
-    return { total: total ?? (data.has_more ? null : nextOffset), tracks: rows.map(qishuiTrack), next: data.has_more ? nextOffset : null };
+    // 汽水歌单元数据计数会包含详情接口未返回的曲目。明确的末页游标才是本次可读取曲目的边界。
+    return { total: data.has_more ? null : nextOffset,
+      platform_total: data.has_more ? null : position.reportedTotal ?? playlist.count ?? null,
+      tracks: rows.map(qishuiTrack), next: data.has_more ? nextOffset : null };
   }
 }
 module.exports = { Kugou, Qishui, kugouTrack, qishuiTrack };

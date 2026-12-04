@@ -434,7 +434,7 @@ function renderChartCards() {
   chartsCatalog.filter(chart => chartPlatformId(chart) === selectedChartPlatform).forEach(chart => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'chart-card rounded-2xl p-4 sm:p-5 text-left';
+    button.className = 'soft-action soft-action--card chart-card text-left';
     button.dataset.tone = chart.tone || ({ 'qq-hot': 'mint', 'qq-rising': 'teal', 'qq-new': 'sage', 'qq-popular': 'forest' })[chart.id] || 'mint';
     button.setAttribute('aria-pressed', String(chart.id === selectedChart?.id));
     button.setAttribute('aria-label', '查看' + chart.title);
@@ -490,7 +490,7 @@ function renderChartDetail(detail) {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'flex items-center gap-3 w-full px-4 py-3 text-left hover:bg-emerald-50/70 transition';
+    button.className = 'soft-action soft-action--row flex items-center gap-3 w-full text-left';
     button.setAttribute('aria-label', `播放 ${track.song_name} ${track.singers}`);
     button.innerHTML = `<span class="w-6 shrink-0 font-mono text-sm ${index < 3 ? 'font-bold text-emerald-600' : 'text-slate-400'}">${index + 1}</span>
       <img class="w-11 h-11 rounded-lg object-cover bg-slate-100 shrink-0" loading="lazy" src="${escapeHtml(track.cover_url || '')}" alt="">
@@ -545,9 +545,10 @@ function renderSourcesPills() {
   state.sources.forEach(s => {
     const isActive = state.activeSources.has(s.id);
     const pill = document.createElement('button');
-    pill.className = `source-pill px-3 py-1.5 rounded-xl text-xs font-medium border flex items-center gap-1.5 whitespace-nowrap ${
+    pill.className = `soft-action source-pill flex items-center whitespace-nowrap ${
       isActive ? 'active' : 'inactive'
     }`;
+    pill.setAttribute('aria-pressed', String(isActive));
     pill.innerHTML = `
       <span class="w-2 h-2 rounded-full ${isActive ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
       <span>${s.label}</span>
@@ -1147,13 +1148,13 @@ function appendTrackRow(track, index) {
 
   const isFromPlaylist = Boolean(track.from_playlist || state.tracksSource === 'playlist');
   const downloadBtnHtml = (!DOWNLOAD_ENABLED || isFromPlaylist) ? '' : `
-        <button class="row-download-btn p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-100/80 transition" title="下载音频">
+        <button class="soft-action row-download-btn soft-action--icon" title="下载音频">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
         </button>
   `;
   const faved = isTrackFaved(track);
   const favBtnHtml = `
-        <button class="row-fav-btn p-1.5 rounded-lg transition ${faved ? 'text-rose-500 hover:text-rose-600 hover:bg-rose-50' : 'text-slate-400 hover:text-rose-500 hover:bg-rose-50'}"
+        <button class="soft-action row-fav-btn soft-action--icon"
                 data-faved="${faved ? '1' : '0'}" aria-pressed="${faved ? 'true' : 'false'}"
                 title="${faved ? FAV_TITLE_ON : FAV_TITLE_OFF}" aria-label="收藏到歌单">
           <svg class="w-4 h-4" fill="${faved ? 'currentColor' : 'none'}" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
@@ -1188,7 +1189,7 @@ function appendTrackRow(track, index) {
     <td class="py-2.5 sm:py-3 px-1 sm:px-4 text-center whitespace-nowrap">
       <div class="flex items-center justify-center gap-1">
         ${favBtnHtml}
-        <button class="play-btn p-1.5 rounded-lg text-slate-400 hover:text-emerald-700 hover:bg-emerald-100/80 transition" title="立即试听">
+        <button class="soft-action play-btn soft-action--icon" title="立即试听">
           <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
         </button>
         ${downloadBtnHtml}
@@ -2853,7 +2854,7 @@ async function loadLyric(token) {
         state.currentTrack.has_lyric = false;
       }
       updateTrackRowBadges(token, { has_lyric: false });
-      const retryBtn = `<button type="button" class="ml-2 text-emerald-400 hover:text-emerald-300 underline font-medium cursor-pointer" onclick="loadLyric('${token}')">点击重试</button>`;
+      const retryBtn = `<button type="button" class="soft-action ml-2 cursor-pointer" onclick="loadLyric('${token}')">点击重试</button>`;
       lyricContainer.innerHTML = `<div class="text-slate-400 font-medium text-sm py-20 text-center">暂未提供同步歌词 ${retryBtn}</div>`;
       fsLyricContainer.innerHTML = `<div class="text-slate-400 font-medium text-base py-32 text-center">暂未提供同步歌词 ${retryBtn}</div>`;
     }
@@ -2886,7 +2887,7 @@ async function loadLyric(token) {
         state.currentTrack.has_lyric = false;
       }
       updateTrackRowBadges(token, { has_lyric: false });
-      const retryBtn = `<button type="button" class="ml-2 text-emerald-400 hover:text-emerald-300 underline font-medium cursor-pointer" onclick="loadLyric('${token}')">点击重试</button>`;
+      const retryBtn = `<button type="button" class="soft-action ml-2 cursor-pointer" onclick="loadLyric('${token}')">点击重试</button>`;
       lyricContainer.innerHTML = `<div class="text-rose-400 text-sm py-20 text-center">获取歌词失败 ${retryBtn}</div>`;
       fsLyricContainer.innerHTML = `<div class="text-rose-400 text-base py-32 text-center">获取歌词失败 ${retryBtn}</div>`;
     }
@@ -3157,7 +3158,7 @@ function renderPlaylistTable() {
       <td class="py-2.5 px-4 text-slate-600">${escapeHtml(t.singers)}</td>
       <td class="py-2.5 px-4 text-slate-400 font-mono">${t.duration}</td>
       ${DOWNLOAD_ENABLED ? `<td class="py-2.5 px-4 text-right">
-        <button class="playlist-dl-btn text-emerald-600 hover:text-emerald-700 font-medium hover:underline">下载</button>
+        <button class="soft-action playlist-dl-btn">下载</button>
       </td>` : ''}
     `;
     const playlistDlBtn = tr.querySelector('.playlist-dl-btn');
@@ -3323,6 +3324,8 @@ function mergePlaylistBackup(existing, incoming) {
 
 function updateMyPlaylistsBadge() {
   const list = getMyPlaylists();
+  const clearAllBtn = document.getElementById('clearAllPlaylistsBtn');
+  if (clearAllBtn) clearAllBtn.disabled = list.length === 0;
   if (list.length > 0) {
     myPlaylistsCountBadge.innerText = list.length;
     myPlaylistsCountBadge.classList.remove('hidden');
@@ -3370,14 +3373,12 @@ function isTrackFaved(track) {
   return key ? getFavedKeySet().has(key) : false;
 }
 
-// 切换单行爱心按钮的实心/空心与配色
+// 切换收藏状态与图标，按钮外观统一使用 soft-action。
 function applyFavBtnState(btn, faved) {
   if (!btn) return;
   btn.dataset.faved = faved ? '1' : '0';
   btn.setAttribute('aria-pressed', faved ? 'true' : 'false');
   btn.title = faved ? FAV_TITLE_ON : FAV_TITLE_OFF;
-  btn.classList.toggle('text-rose-500', faved);
-  btn.classList.toggle('text-slate-400', !faved);
   const svg = btn.querySelector('svg');
   if (svg) svg.setAttribute('fill', faved ? 'currentColor' : 'none');
 }
@@ -3480,11 +3481,8 @@ function renderFavPlaylistList() {
     const already = playlistHasTrack(pl, favCandidateTrack);
     const row = document.createElement('button');
     row.type = 'button';
-    row.className = `w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border text-left transition ${
-      already
-        ? 'border-emerald-300 bg-emerald-50/70 hover:bg-emerald-50'
-        : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-emerald-50/60'
-    }`;
+    row.className = 'soft-action soft-action--row w-full flex items-center justify-between text-left';
+    row.setAttribute('aria-pressed', String(already));
     const trackCount = (pl.tracks || []).length;
     row.innerHTML = `
       <div class="min-w-0">
@@ -3702,8 +3700,60 @@ function detectSourceMeta(url) {
   return '在线歌单';
 }
 
+const PLAYLIST_SORT_KEY = 'soundflow_my_playlists_sort';
+const PLAYLIST_CLEAR_TS_KEY = 'soundflow_my_playlists_cleared_at';
+const PLAYLIST_SORT_MODES = new Set(['default', 'name', 'tracks', 'source']);
+
+function getPlaylistSortMode() {
+  try {
+    const saved = localStorage.getItem(PLAYLIST_SORT_KEY);
+    return PLAYLIST_SORT_MODES.has(saved) ? saved : 'default';
+  } catch (_) { return 'default'; }
+}
+
+function sortedMyPlaylists(playlists) {
+  const mode = getPlaylistSortMode();
+  if (mode === 'default') return playlists;
+  const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+  return playlists.map((playlist, index) => ({ playlist, index })).sort((a, b) => {
+    let order = 0;
+    if (mode === 'name') order = collator.compare(String(a.playlist.name || ''), String(b.playlist.name || ''));
+    else if (mode === 'tracks') order = (b.playlist.tracks?.length || 0) - (a.playlist.tracks?.length || 0);
+    else if (mode === 'source') order = collator.compare(String(a.playlist.source_label || a.playlist.source || ''), String(b.playlist.source_label || b.playlist.source || ''));
+    return order || a.index - b.index;
+  }).map(entry => entry.playlist);
+}
+
+function clearAllMyPlaylists() {
+  const current = getMyPlaylists();
+  if (!current.length) return;
+  const accepted = confirm('确定清除当前设备上的全部 ' + current.length + ' 张歌单及曲目吗？此操作无法撤销。不会退出平台账号或删除服务端加密快照；以后同步时仍可重新导入。');
+  if (!accepted) return;
+  if (!saveMyPlaylists([])) {
+    showToast('清除失败：浏览器存储不可用，请稍后重试');
+    return;
+  }
+  const clearedAt = Date.now();
+  try { localStorage.setItem(PLAYLIST_CLEAR_TS_KEY, String(clearedAt)); } catch (_) { /* 清除本地数据已成功 */ }
+  window.dispatchEvent(new CustomEvent('soundflow:playlists-cleared', { detail: { clearedAt } }));
+  renderMyPlaylistsCards();
+  showToast('已清除当前设备上的 ' + current.length + ' 张歌单');
+}
+
+const playlistSortSelect = document.getElementById('myPlaylistsSortSelect');
+if (playlistSortSelect) {
+  playlistSortSelect.value = getPlaylistSortMode();
+  playlistSortSelect.addEventListener('change', () => {
+    const mode = PLAYLIST_SORT_MODES.has(playlistSortSelect.value) ? playlistSortSelect.value : 'default';
+    try { localStorage.setItem(PLAYLIST_SORT_KEY, mode); } catch (_) { /* 本次排序仍立即生效 */ }
+    renderMyPlaylistsCards();
+  });
+}
+const clearAllPlaylistsBtn = document.getElementById('clearAllPlaylistsBtn');
+if (clearAllPlaylistsBtn) clearAllPlaylistsBtn.addEventListener('click', clearAllMyPlaylists);
+
 function renderMyPlaylistsCards() {
-  const playlists = getMyPlaylists();
+  const playlists = sortedMyPlaylists(getMyPlaylists());
   refreshRowFavIcons();
   updateMyPlaylistsBadge();
   updateParsingGuard();
@@ -3754,7 +3804,7 @@ function renderMyPlaylistsCards() {
         </div>
       `;
       actionButtonsHtml = `
-        <button class="pl-del-btn px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl text-xs font-medium transition" title="取消并移除该任务">
+        <button class="soft-action pl-del-btn" title="取消并移除该任务">
           <span>取消任务</span>
         </button>
       `;
@@ -3766,11 +3816,11 @@ function renderMyPlaylistsCards() {
         </div>
       `;
       actionButtonsHtml = `
-        <button class="pl-retry-btn px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-xs transition flex items-center gap-1">
+        <button class="soft-action pl-retry-btn flex items-center">
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
           <span>重试</span>
         </button>
-        <button class="pl-del-btn p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="移除该歌单">
+        <button class="soft-action pl-del-btn soft-action--icon" title="移除该歌单">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
           </svg>
@@ -3786,15 +3836,15 @@ function renderMyPlaylistsCards() {
         </div>
       `;
       actionButtonsHtml = `
-        <button class="pl-play-all-btn soft-action px-3 py-1.5 rounded-xl text-xs font-semibold transition flex items-center gap-1.5">
+        <button class="soft-action pl-play-all-btn flex items-center">
           <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
           <span>播放此歌单</span>
         </button>
-        <button class="pl-toggle-tracks-btn soft-action px-2.5 py-1.5 rounded-xl text-xs font-medium transition flex items-center gap-1">
+        <button class="soft-action pl-toggle-tracks-btn flex items-center">
           <span>曲目清单</span>
           <span class="pl-arrow text-[10px]">▼</span>
         </button>
-        <button class="pl-del-btn p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition" title="删除此歌单">
+        <button class="soft-action pl-del-btn soft-action--icon" title="删除此歌单">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
           </svg>
@@ -3820,7 +3870,7 @@ function renderMyPlaylistsCards() {
             <div class="pl-name-view-box flex items-center gap-1.5 min-w-0">
               <span class="pl-name-text text-sm font-bold text-slate-800 truncate" title="${escapeHtml(pl.name)}">${escapeHtml(pl.name)}</span>
               ${(!isParsing && !isError) ? `
-                <button type="button" class="pl-rename-btn p-1 text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg transition shrink-0" title="重命名此歌单">
+                <button type="button" class="soft-action pl-rename-btn shrink-0 soft-action--icon" title="重命名此歌单">
                   <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
                   </svg>
@@ -3833,8 +3883,8 @@ function renderMyPlaylistsCards() {
             <!-- 内联重命名编辑态 (默认隐藏) -->
             <div class="pl-name-edit-box hidden items-center gap-1.5 min-w-0 my-0.5">
               <input type="text" class="pl-name-input px-2.5 py-1 text-xs border border-emerald-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/30 text-slate-800 font-semibold w-40 sm:w-56" value="${escapeHtml(pl.name)}" maxlength="40" placeholder="请输入歌单名称">
-              <button type="button" class="pl-rename-save-btn soft-action px-2 py-1 text-xs font-semibold rounded-lg transition">保存</button>
-              <button type="button" class="pl-rename-cancel-btn px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-medium rounded-lg transition">取消</button>
+              <button type="button" class="soft-action pl-rename-save-btn">保存</button>
+              <button type="button" class="soft-action pl-rename-cancel-btn">取消</button>
             </div>
 
             ${statusBadgeHtml}

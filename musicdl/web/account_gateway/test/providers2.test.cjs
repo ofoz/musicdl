@@ -206,11 +206,30 @@ test('汽水真实 resource_cnt 对象按 track_cnt 解析，目录和详情采�
   const list = await provider.playlists();
   assert.deepEqual(list.map(p => [p.name, p.count]), [['自建原名', 3], ['收藏原名', 0]]);
   const first = await provider.tracks('1', 0), last = await provider.tracks('1', first.next);
-  assert.equal(first.total, 3); assert.equal(last.total, 3);
-  // 明确的末页仍保留平台总数，交给快照层拒绝截断，不能改成已返回两首。
+  assert.equal(first.total, null); assert.equal(last.total, 2);
+  assert.equal(first.platform_total, null); assert.equal(last.platform_total, 3);
+  // 明确的末页决定可读取总数；元数据计数单独返回，避免因不可读取曲目拒绝整张歌单。
   assert.equal(last.next, null);
   provider.client.platform = async () => ({ playlist: { base_info: { id: 'wrong' } }, media_entities: [], has_more: false });
   await assert.rejects(provider.tracks('1', 0), /不完整/);
+});
+
+test('汽水详情分页完整结束但平台标记数量更大时，按可读取曲目成功结束', async () => {
+  const provider = qishui(qsState(), async (url, body) => ({
+    playlist: { base_info: { id: 'large' }, resource_cnt: { track_cnt: 130 } },
+    media_entities: Array.from({ length: body.cursor === '0' ? 100 : 10 }, (_, i) => ({
+      track_entity: { base_info: { id: 'track-' + i, name: '歌曲' } },
+    })),
+    has_more: body.cursor === '0', next_cursor: 'opaque.next',
+  }));
+  provider.catalog.set('large', { id: 'large', ownerId: '42', count: 130 });
+  const first = await provider.tracks('large', 0);
+  const last = await provider.tracks('large', first.next);
+  assert.equal(first.total, null);
+  assert.equal(last.total, 110);
+  assert.equal(first.platform_total, null);
+  assert.equal(last.platform_total, 130);
+  assert.equal(last.next, null);
 });
 
 test('汽水曲目使用 SDK 详情协议，游标跨页恢复且不要求总数提前已知', async () => {

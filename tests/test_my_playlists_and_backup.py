@@ -20,6 +20,8 @@ def test_my_playlists_and_backup():
         'modalPlaylistUrlInput',
         'modalPlaylistCustomName',
         'modalImportPlaylistBtn',
+        'myPlaylistsSortSelect',
+        'clearAllPlaylistsBtn',
         'myPlaylistsCardsContainer'
     ]
 
@@ -43,6 +45,9 @@ def test_my_playlists_and_backup():
     assert 'exportConfigBtn' in js_text, "缺少 exportConfigBtn 绑定"
     assert 'importConfigTriggerBtn' in js_text, "缺少 importConfigTriggerBtn 绑定"
     assert 'modalImportPlaylistBtn' in js_text, "缺少 modalImportPlaylistBtn 绑定"
+    assert 'sortedMyPlaylists' in js_text, "缺少歌单排序逻辑"
+    assert "confirm('确定清除当前设备上的全部 '" in js_text, "清空歌单缺少二次确认"
+    assert 'saveMyPlaylists([])' in js_text, "清空歌单没有清除本地存储"
     print("[Pass] 校验通过：app.js 已实现多歌单持久化、一键播放全部、一键导出备份与配置恢复")
 
     print("\n4. 验证 /api/playlist/parse 接口正常...")

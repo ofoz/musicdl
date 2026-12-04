@@ -2,6 +2,7 @@
 import atexit
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import secrets
@@ -24,6 +25,23 @@ PLATFORMS = {'netease': '网易云音乐', 'qq': 'QQ 音乐', 'kugou': '酷狗�
 SOURCES = {'netease': 'NeteaseMusicClient', 'qq': 'QQMusicClient', 'kugou': 'KugouMusicClient', 'qishui': 'SodaMusicClient'}
 COOKIE = 'sf_account_session'
 SESSION_SECONDS = 180 * 86400
+
+
+def secure_session_cookie():
+    """局域网 HTTP 支持设备会话；HTTPS 与公网地址继续使用 Secure。"""
+    if request.is_secure or os.environ.get('SOUNDFLOW_PUBLIC_ORIGIN', '').startswith('https://'):
+        return True
+    if os.environ.get('SOUNDFLOW_ACCOUNT_INSECURE_COOKIE') == '1':
+        return False
+    hostname = urlsplit(request.host_url).hostname
+    if hostname == 'localhost':
+        return False
+    try:
+        address = ipaddress.ip_address(hostname)
+    except ValueError:
+        return True
+    local_networks = ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '169.254.0.0/16', 'fc00::/7', 'fe80::/10')
+    return not (address.is_loopback or any(address in ipaddress.ip_network(network) for network in local_networks))
 
 
 class AccountError(Exception):
@@ -237,7 +255,7 @@ class AccountService:
             if not isinstance(ids, list) or not ids or len(ids) > 10000 or any(not isinstance(i, str) or i not in catalog for i in ids):
                 raise AccountError('请选择当前账号目录中的歌单', 400)
             ids = list(dict.fromkeys(ids))
-            job = dict(id=uuid.uuid4().hex, platform=platform, status='running', total=len(ids), completed=0, current='', tracks=0, errors=[], keys=[], started_at=int(time.time()), _cancel=threading.Event())
+            job = dict(id=uuid.uuid4().hex, platform=platform, status='running', total=len(ids), completed=0, current='', tracks=0, errors=[], warnings=[], keys=[], started_at=int(time.time()), _cancel=threading.Event())
             self.active[owner] = job
             self.store.put(owner, 'last-job', self.public_job(job))
             threading.Thread(target=self._run, args=(owner, connection, [catalog[i] for i in ids], job), daemon=True).start()
@@ -256,7 +274,7 @@ class AccountService:
             for playlist in playlists:
                 check()
                 job.update(current=playlist['name'], tracks=0)
-                tracks, offset, expected, pages = [], 0, None, set()
+                tracks, offset, expected, reported_total, pages = [], 0, None, None, set()
                 try:
                     if playlist['id'] not in latest_by_id:
                         raise AccountError('歌单已不在平台目录中，已保留旧内容', 409)
@@ -266,10 +284,15 @@ class AccountService:
                         page = self.gateway.call(owner, platform, 'tracks', id=playlist['id'], offset=offset, revision=connection['revision'])
                         check()
                         total, batch, next_offset = page.get('total'), page.get('tracks'), page.get('next')
+                        platform_total = page.get('platform_total')
                         # 游标接口可能仅在末页给出总数；已知总数一旦出现必须保持一致。
                         if (total is not None and (type(total) is not int or total < 0 or total > 100000)) or not isinstance(batch, list) or (expected is not None and total is not None and expected != total):
                             raise AccountError('歌单在读取中发生变化或返回不完整，请重新同步', 502)
                         expected = total if total is not None else expected
+                        if platform_total is not None:
+                            if type(platform_total) is not int or platform_total < 0 or platform_total > 100000 or (reported_total is not None and reported_total != platform_total):
+                                raise AccountError('平台歌单标记数量在读取中发生变化，请重新同步', 502)
+                            reported_total = platform_total
                         fingerprint = hashlib.sha256(json.dumps(batch, sort_keys=True).encode()).hexdigest()
                         if batch and fingerprint in pages:
                             raise AccountError('平台重复返回同一页，本次未覆盖旧歌单', 502)
@@ -297,6 +320,9 @@ class AccountService:
                         check()
                         self.store.put(owner, 'snapshot:' + key, snapshot)
                         job['keys'].append(key)
+                    if reported_total is not None and reported_total != len(tracks):
+                        job['warnings'].append({'id': playlist['id'], 'name': playlist['name'],
+                            'message': f'平台标记 {reported_total} 首，接口可读取 {len(tracks)} 首；已同步接口返回的曲目'})
                 except AccountError as error:
                     if job['_cancel'].is_set() or self.connection(owner, platform)['revision'] != connection['revision']:
                         raise
@@ -387,9 +413,7 @@ def create_accounts_blueprint(directory=None, service=None):
             token, current = svc.store.create_session()
         response = jsonify(csrf=svc.store.csrf(current), platforms=PLATFORMS)
         if token:
-            hostname = urlsplit(request.host_url).hostname
-            secure = os.environ.get('SOUNDFLOW_ACCOUNT_INSECURE_COOKIE') != '1' and hostname not in ('127.0.0.1', 'localhost', '::1')
-            response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, secure=secure, httponly=True, samesite='Strict', path='/api/accounts')
+            response.set_cookie(COOKIE, token, max_age=SESSION_SECONDS, secure=secure_session_cookie(), httponly=True, samesite='Strict', path='/api/accounts')
         return response
 
     @bp.get('/state')

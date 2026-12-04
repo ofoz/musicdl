@@ -1,0 +1,123 @@
+/* 全站功能按钮规范：与「我的歌单」共用外观，布局与交互状态按需扩展。 */
+:root {
+  --action-bg: linear-gradient(125deg, #fbfdfc, #edf7f1);
+  --action-border: #dbe9e2;
+  --action-text: #356452;
+  --action-hover: #e9f4ed;
+  --action-hover-text: #24483b;
+  --action-active: #e1efe7;
+  --action-selected: #e3f1e9;
+  --action-selected-border: #82b49a;
+  --action-focus: #6eac91;
+  --action-badge-bg: #deeee4;
+}
+html.dark {
+  --action-bg: linear-gradient(125deg, var(--dk-surface, #232a33), #24362f);
+  --action-border: #37483f;
+  --action-text: #bfd7ca;
+  --action-hover: #2c3f35;
+  --action-hover-text: #e0eee6;
+  --action-active: #32483b;
+  --action-selected: #30493a;
+  --action-selected-border: #719d85;
+  --action-focus: #89bfa1;
+  --action-badge-bg: #344b3d;
+}
+.soft-action {
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--action-border);
+  border-radius: 8px;
+  background: var(--action-bg);
+  color: var(--action-text);
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease, border-color .18s ease;
+}
+/* 保留 hidden 类和原生 hidden 属性的显隐行为。 */
+.soft-action:not(.hidden):not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.soft-action:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--action-hover);
+  color: var(--action-hover-text);
+}
+.soft-action:active:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--action-active);
+}
+.soft-action:is([aria-pressed="true"], [aria-selected="true"]) {
+  border-color: var(--action-selected-border);
+  background: var(--action-selected);
+}
+.soft-action:focus-visible {
+  outline: 2px solid var(--action-focus);
+  outline-offset: 3px;
+}
+.soft-action:is(:disabled, [aria-disabled="true"]) {
+  opacity: .5;
+  cursor: not-allowed;
+}
+.soft-action > svg { flex-shrink: 0; }
+.soft-action:not(.soft-action--card):not(.soft-action--row) > span:not(.soft-action__badge):not(.playlist-draw__source-icon) {
+  font-size: inherit;
+  font-weight: inherit;
+}
+.soft-action__badge { background: var(--action-badge-bg); color: var(--action-text); }
+.soft-action.soft-action--icon { width: 32px; padding: 0; flex-shrink: 0; }
+.soft-action.soft-action--large-icon { width: 48px; height: 48px; }
+.soft-action.soft-action--brand { height: auto; padding: 2px; }
+.soft-action.soft-action--borderless { border: 0; }
+
+/* 卡片和歌曲行仍使用同一套配色、边框与圆角，仅放宽内容尺寸。 */
+.soft-action.soft-action--card {
+  height: auto;
+  padding: 16px;
+  white-space: normal;
+}
+.soft-action.soft-action--row {
+  height: auto;
+  min-height: 44px;
+  padding: 10px 12px;
+  white-space: normal;
+}
+.soft-action--row:not(.hidden):not([hidden]) { justify-content: flex-start; gap: 12px; }
+.chart-card.soft-action:not(.hidden):not([hidden]) { display: block; }
+.playlist-draw__sources .soft-action--card:not([hidden]) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 28px 24px;
+  text-align: left;
+}
+@media (min-width: 640px) {
+  .soft-action { padding-left: 14px; padding-right: 14px; font-size: 14px; }
+  .soft-action.soft-action--card { padding: 20px; }
+  .soft-action.soft-action--large-icon { width: 56px; height: 56px; }
+}
+/* 用户指定的手机入口：只显示标题后的骰子，不显示外框或底色。 */
+@media (max-width: 639px) {
+  .charts-home-heading .random-playlist-trigger.soft-action {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+}
+@media (max-width: 540px) {
+  .playlist-draw__sources .soft-action--card:not([hidden]) { padding: 20px 14px; gap: 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .soft-action { transition: none; }
+}

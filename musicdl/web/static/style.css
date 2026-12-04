@@ -23,48 +23,7 @@ textarea {
   background: rgba(16, 185, 129, 0.7);
 }
 
-/* 2. 选项卡激活样式 (清新翡翠绿) */
-.tab-btn.active {
-  background: #059669;
-  color: #ffffff;
-  box-shadow: 0 4px 14px rgba(5, 150, 105, 0.25);
-}
-
-/* 3. 音源马卡龙 Chip 胶囊样式 */
-.source-pill {
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  user-select: none;
-}
-.source-pill.active {
-  background: #ecfdf5;
-  border-color: #a7f3d0;
-  color: #065f46;
-  font-weight: 600;
-  box-shadow: 0 1px 3px rgba(16, 185, 129, 0.12);
-}
-.source-pill.inactive {
-  background: #f8fafc;
-  border-color: #e2e8f0;
-  color: #64748b;
-  opacity: 0.85;
-}
-.source-pill.inactive:hover {
-  background: #f1f5f9;
-  color: #334155;
-}
-
-/* 榜单卡片使用低饱和品牌色，所有状态保持相同的细边框。 */
-.chart-card {
-  --chart-accent: #278665;
-  --chart-wash: #edf7f1;
-  border: 1px solid #dbe9e2;
-  background: linear-gradient(125deg, #fbfdfc, var(--chart-wash));
-  color: #24483b;
-  transition: border-color .18s ease, box-shadow .18s ease, background-color .18s ease;
-}
-.chart-card[data-tone="teal"] { --chart-accent: #31867f; --chart-wash: #edf6f4; }
-.chart-card[data-tone="sage"] { --chart-accent: #62816a; --chart-wash: #f0f5ee; }
-.chart-card[data-tone="forest"] { --chart-accent: #437665; --chart-wash: #edf4f0; }
+/* 榜单卡片仅维护内容排版，按钮外观统一由 buttons.css 提供。 */
 .chart-card__title::before {
   content: '';
   display: inline-block;
@@ -72,48 +31,17 @@ textarea {
   height: 7px;
   margin-right: 9px;
   border-radius: 50%;
-  background: var(--chart-accent);
+  background: #62816a;
   vertical-align: middle;
 }
 .chart-card__subtitle { color: #64786e; }
 .chart-card__meta { color: #6b7f75; }
-.chart-card:hover { box-shadow: 0 3px 12px #065f4608; }
-.chart-card[aria-pressed="true"] .chart-card__meta { color: #047857; font-weight: 600; }
-.chart-card:focus-visible { outline: 2px solid #059669; outline-offset: 3px; }
-html.dark .chart-card {
-  background: linear-gradient(125deg, var(--dk-surface), #24362f);
-  color: var(--dk-text);
-  border-color: #37483f;
-}
-html.dark .chart-card[data-tone="teal"] { background: linear-gradient(125deg, var(--dk-surface), #263735); }
-html.dark .chart-card[data-tone="sage"] { background: linear-gradient(125deg, var(--dk-surface), #30382f); }
-html.dark .chart-card[data-tone="forest"] { background: linear-gradient(125deg, var(--dk-surface), #283630); }
+.chart-card[aria-pressed="true"] .chart-card__meta { color: #356452; }
 html.dark .chart-card__title::before { background: #75b39a; }
 html.dark .chart-card__subtitle { color: var(--dk-text-3); }
 html.dark .chart-card__meta { color: #9eb4a8; }
-html.dark .chart-card[aria-pressed="true"] .chart-card__meta { color: #86d6b2; }
+html.dark .chart-card[aria-pressed="true"] .chart-card__meta { color: #bfd7ca; }
 
-/* 首页操作按钮沿用榜单卡片的浅底、细边框和柔和文字。 */
-.soft-action {
-  border: 1px solid #dbe9e2;
-  background: linear-gradient(125deg, #fbfdfc, #edf7f1);
-  color: #356452;
-  box-shadow: none;
-  transition: background .18s ease, color .18s ease;
-}
-.soft-action:hover:not(:disabled) { background: #e9f4ed; color: #24483b; }
-.soft-action:active:not(:disabled) { background: #e1efe7; }
-.soft-action:focus-visible { outline: 2px solid #6eac91; outline-offset: 3px; }
-.soft-action:disabled { opacity: .5; cursor: not-allowed; }
-.soft-action__badge { background: #deeee4; color: #356452; }
-html.dark .soft-action {
-  border-color: #37483f;
-  background: linear-gradient(125deg, var(--dk-surface), #24362f);
-  color: #bfd7ca;
-}
-html.dark .soft-action:hover:not(:disabled) { background: #2c3f35; color: #e0eee6; }
-html.dark .soft-action:active:not(:disabled) { background: #32483b; }
-html.dark .soft-action__badge { background: #344b3d; color: #c7dfd0; }
 html.dark #accountSyncPanel > summary { color: #b6e3cb; }
 .account-platform-tabs {
   display: flex;
@@ -122,23 +50,8 @@ html.dark #accountSyncPanel > summary { color: #b6e3cb; }
   border-bottom: 1px solid #cfe4d8;
   scrollbar-width: thin;
 }
-.account-platform-tab {
-  flex: 1 0 auto;
-  padding: .65rem .75rem;
-  border-bottom: 2px solid transparent;
-  border-radius: .75rem .75rem 0 0;
-  color: #64756c;
-  font-size: .8125rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.account-platform-tab:hover { color: #27684b; background: #e7f3ec; }
-.account-platform-tab[aria-selected="true"] { color: #216342; border-bottom-color: #438466; background: #e3f1e9; }
-.account-platform-tab:focus-visible { outline: 2px solid #6eac91; outline-offset: -3px; }
+.account-platform-tab { flex: 1 0 auto; white-space: nowrap; }
 html.dark .account-platform-tabs { border-bottom-color: #405448; }
-html.dark .account-platform-tab { color: #a9bcb0; }
-html.dark .account-platform-tab:hover { color: #d1e9da; background: #2c3f35; }
-html.dark .account-platform-tab[aria-selected="true"] { color: #b6e3cb; border-bottom-color: #89bfa1; background: #30493a; }
 
 /* 4. 歌曲行轻柔悬浮 */
 .track-row {
@@ -395,14 +308,6 @@ html:not(.fs3d) .fs-lyric-active {
   animation: scanLineAnim 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* 10. 歌单重命名按钮轻柔微动效 */
-.pl-rename-btn {
-  transition: all 0.15s ease;
-}
-.pl-rename-btn:hover {
-  transform: scale(1.1);
-}
-
 /* 11. 全屏播放器背景纱幕 (浅色 / 夜间双主题) */
 #fsBgVeil {
   background: linear-gradient(
@@ -638,23 +543,6 @@ html.dark ::-webkit-scrollbar-thumb {
 }
 
 /* ---------- 自定义组件 ---------- */
-html.dark .source-pill.active {
-  background: rgba(16, 185, 129, 0.14);
-  border-color: var(--dk-border-em);
-  color: #6ee7b7;
-}
-
-html.dark .source-pill.inactive {
-  background: var(--dk-surface-2);
-  border-color: var(--dk-border);
-  color: var(--dk-text-3);
-}
-
-html.dark .source-pill.inactive:hover {
-  background: var(--dk-surface-3);
-  color: var(--dk-text);
-}
-
 html.dark .track-row:hover {
   background-color: rgba(16, 185, 129, 0.07);
 }
@@ -998,19 +886,6 @@ html.dark #fullscreenPlayer footer {
   box-shadow: none !important;
   backdrop-filter: blur(20px) saturate(1.15);
   -webkit-backdrop-filter: blur(20px) saturate(1.15);
-}
-
-html.dark #fullscreenPlayer header button {
-  background: rgba(255, 255, 255, 0.08) !important;
-  border-color: rgba(255, 255, 255, 0.14) !important;
-  color: #dbe4ec !important;
-  box-shadow: none !important;
-}
-
-html.dark #fullscreenPlayer header button:hover {
-  background: rgba(16, 185, 129, 0.16) !important;
-  border-color: rgba(16, 185, 129, 0.32) !important;
-  color: #6ee7b7 !important;
 }
 
 /* 控制区闲置淡出（仅夜间）：画面只留歌词，鼠标一动立刻回来 */
@@ -1514,7 +1389,39 @@ html:not(.fs3d) #fsSceneMeteors s {
   }
 }
 
-/* 平台下拉框与标题同排，沿用浅底和固定细边框。 */
-.chart-platform-select { flex-shrink: 0; max-width: 44%; cursor: pointer; }
+/* 桌面随机入口靠右放在榜单来源前，下拉框留足平台名与箭头的宽度。 */
+.charts-home-heading { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 12px; }
+.charts-home-heading__title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.charts-home-heading__source { display: flex; align-items: center; gap: 8px; justify-self: end; }
+.charts-home-heading .random-playlist-trigger { justify-self: center; }
+select.chart-platform-select { height: 36px; padding-top: 0; padding-bottom: 0; line-height: normal; border: 1px solid var(--action-border); color: var(--action-text); box-sizing: border-box; flex-shrink: 0; width: 132px; min-width: 132px; max-width: none; cursor: pointer; appearance: none; -webkit-appearance: none; padding-right: 28px; background-color: #f8fbf9; }
+.chart-platform-select, html.dark .chart-platform-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23718b7e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 8px center;
+  background-size: 12px 12px;
+}
 .chart-platform-select option { background: #fbfdfc; color: #24483b; }
 html.dark .chart-platform-select option { background: var(--dk-surface); color: var(--dk-text); }
+/* 手机端仅显示骰子，紧跟标题，榜单来源仍靠右同排。 */
+@media (max-width: 639px) {
+  .charts-home-heading { grid-template-columns: auto auto minmax(0, 1fr); }
+  .charts-home-heading .random-playlist-trigger span { display: none; }
+}
+@media (max-width: 540px) {
+  .charts-home-heading { gap: 8px; }
+  .charts-home-heading__title { gap: 8px; }
+  .charts-home-heading__title h2 { font-size: 18px; }
+  .charts-home-heading__source { gap: 6px; }
+  .charts-home-heading__source label { font-size: 11px; }
+  /* 此紧凑选择器单独覆盖全站表单的 16px 字号，避免平台名被裁切。 */
+  .charts-home-heading__source .chart-platform-select { width: 108px; min-width: 108px; padding-left: 8px; padding-right: 20px; font-size: 12px !important; }
+}
+@media (max-width: 359px) {
+  .playlist-manager-heading .playlist-manager-heading__icon { display: none; }
+  .charts-home-heading, .charts-home-heading__title { gap: 6px; }
+  .charts-home-heading__title h2 { font-size: 15px; }
+  .charts-home-heading__source { gap: 4px; }
+  .charts-home-heading__source label { font-size: 10px; }
+  .charts-home-heading__source .chart-platform-select { width: 90px; min-width: 90px; font-size: 11px !important; }
+}

@@ -8,6 +8,11 @@
   const kinds = { owned: '自建', collected: '收藏', liked: '我喜欢' };
   const handoff = window.SoundFlowAccountHandoff;
   let csrf = '', initialized = false, initializing = false, jobTimer, appliedJob = '', activePlatform = '';
+  let clearedAt = 0, clearedJobId = '', observedJob = null;
+  try {
+    clearedAt = Number(localStorage.getItem('soundflow_my_playlists_cleared_at') || 0);
+    clearedJobId = localStorage.getItem('soundflow_my_playlists_clear_job_id') || '';
+  } catch (_) { /* 无持久化权限时仍支持当前标签页清除 */ }
   try { appliedJob = localStorage.getItem('soundflow_account_applied_job') || ''; } catch (_) { /* 存储不可用时会在保存结果时报错 */ }
   const views = new Map();
   function message(text, error = false) {
@@ -22,8 +27,16 @@
     }
     const response = await fetch('/api/accounts/' + path, options), result = await response.json();
     if (!response.ok) {
-      if (response.status === 401 && (path === 'state' || path.startsWith('job'))) initialized = false;
-      throw new Error(result.error || '账号请求失败');
+      if (response.status === 401) {
+        initialized = false; csrf = ''; clearTimeout(jobTimer);
+        for (const view of views.values()) {
+          view.epoch++; clearTimeout(view.timer); view.poll = null; view.qrId = null;
+          view.qr.replaceChildren();
+        }
+      }
+      const error = new Error(result.error || '账号请求失败');
+      error.status = response.status;
+      throw error;
     }
     return result;
   }
@@ -40,11 +53,15 @@
     } catch (_) { return null; }
   }
   function button(text, action) {
-    const node = element('button', text, 'soft-action rounded-xl px-3 py-2 text-xs font-semibold disabled:opacity-50');
+    const node = element('button', text, 'soft-action');
     node.type = 'button';
     node.onclick = async () => {
       node.disabled = true;
-      try { await action(); } catch (error) { message(error.message, true); }
+      try { await action(); } catch (error) {
+        if (error.status === 401 && panel.open) {
+          if (await initialize()) message('设备会话已更新，请重新执行刚才的操作；本地歌单已保留。');
+        } else message(error.message, true);
+      }
       finally { node.disabled = false; }
     };
     return node;
@@ -95,7 +112,7 @@
       : null;
     if (launch) {
       const actions = element('div', '', 'flex flex-wrap justify-center items-center gap-2');
-      const open = element('a', launch.label, 'soft-action rounded-xl px-3 py-2 text-xs font-semibold');
+      const open = element('a', launch.label, 'soft-action');
       open.href = launch.url; open.rel = 'noreferrer';
       open.onclick = event => {
         if (view.epoch !== epoch || !view.qrId || Date.now() > qr.expires_at) {
@@ -105,7 +122,7 @@
         message(launch.direct ? '请在 App 中完成确认，再返回此网页；网页会继续查询登录结果。' : launch.hint);
       };
       const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-      const save = element('a', ios ? '存到相册' : '保存二维码', 'soft-action rounded-xl px-3 py-2 text-xs font-semibold');
+      const save = element('a', ios ? '存到相册' : '保存二维码', 'soft-action');
       if (!ios) { save.href = qr.image; save.download = `soundflow-${view.id}-login.png`; save.referrerPolicy = 'no-referrer'; }
       save.onclick = event => {
         if (view.epoch !== epoch || !view.qrId || Date.now() > qr.expires_at) { event.preventDefault(); message('二维码已过期，请重新连接', true); return; }
@@ -182,6 +199,12 @@
   async function saveResult(force = false) {
     const result = await api('job/result');
     if (!result.job || result.job.status === 'running' || (!force && result.job.id === appliedJob)) return;
+    if (result.job.id === clearedJobId || (clearedAt && Number(result.job.started_at || 0) * 1000 < clearedAt - 1000)) {
+      appliedJob = result.job.id;
+      try { localStorage.setItem('soundflow_account_applied_job', appliedJob); } catch (_) { /* 清除结果优先，忽略重复应用标记失败 */ }
+      message('歌单库已清空；清空前启动的同步结果不会自动重新导入');
+      return;
+    }
     const current = getMyPlaylists();
     for (const playlist of result.playlists.filter(Boolean)) {
       const index = current.findIndex(p => p.source_key === playlist.source_key);
@@ -195,11 +218,13 @@
   async function showJob(job) {
     clearTimeout(jobTimer); progress.replaceChildren();
     if (!job) return;
+    observedJob = job;
     const text = job.status === 'running'
       ? `同步中 ${job.completed}/${job.total} · ${job.current || '准备读取'} · 已读取 ${job.tracks} 首`
       : `${({ completed: '同步完成', partial: '部分歌单未完成', cancelled: '同步已取消', failed: '同步失败', interrupted: '任务因服务重启中断' })[job.status] || job.status} · 成功 ${job.keys.length}/${job.total} 张`;
     progress.append(element('p', text, 'text-xs font-semibold'), element('p', job.error || '', 'text-xs text-rose-600'));
-    for (const error of job.errors) progress.append(element('p', `${error.name}：${error.error}`, 'text-xs text-rose-600'));
+    for (const error of (job.errors || [])) progress.append(element('p', error.name + '：' + error.error, 'text-xs text-rose-600'));
+    for (const warning of (job.warnings || [])) progress.append(element('p', warning.name + '：' + warning.message, 'text-xs text-amber-700'));
     if (job.status === 'running') {
       progress.append(button('取消同步', async () => { await api('job/cancel', {}); message('正在取消，当前请求返回后停止；已完成的歌单可保留'); }));
       jobTimer = setTimeout(async () => {
@@ -210,6 +235,18 @@
       if (job.id !== appliedJob) { try { await saveResult(); } catch (error) { message(error.message, true); } }
     }
   }
+  window.addEventListener('soundflow:playlists-cleared', event => {
+    clearedAt = Number(event.detail?.clearedAt) || Date.now();
+    clearedJobId = observedJob?.id || '';
+    try {
+      localStorage.setItem('soundflow_my_playlists_cleared_at', String(clearedAt));
+      localStorage.setItem('soundflow_my_playlists_clear_job_id', clearedJobId);
+    } catch (_) { /* 当前标签页仍遵守清除时间 */ }
+    if (observedJob?.status === 'running' && csrf) {
+      clearTimeout(jobTimer);
+      void api('job/cancel', {}).catch(() => {});
+    }
+  });
   function selectPlatform(id, focus = false) {
     const selected = views.get(id);
     if (!selected) return;
@@ -228,7 +265,7 @@
     const section = element('section', '', 'rounded-xl border border-emerald-200 p-3 space-y-2');
     const view = { ...data, section, epoch: 0, qrId: null };
     const labels = { netease: '网易云', qq: 'QQ 音乐', kugou: '酷狗', qishui: '汽水' };
-    view.tab = element('button', labels[data.id] || data.label, 'account-platform-tab');
+    view.tab = element('button', labels[data.id] || data.label, 'soft-action account-platform-tab');
     view.tab.type = 'button'; view.tab.id = `account-tab-${data.id}`;
     view.tab.setAttribute('role', 'tab'); view.tab.setAttribute('aria-controls', `account-panel-${data.id}`);
     view.tab.setAttribute('aria-selected', 'false'); view.tab.tabIndex = -1;
@@ -276,7 +313,14 @@
     initializing = true;
     try {
       csrf = (await api('session', {})).csrf;
-      const state = await api('state');
+      let state;
+      try { state = await api('state'); }
+      catch (error) {
+        if (error.status === 401) throw new Error('浏览器未能保存账号会话，请允许本站使用 Cookie 后重试。');
+        throw error;
+      }
+      clearTimeout(jobTimer); observedJob = null;
+      for (const view of views.values()) { view.epoch++; clearTimeout(view.timer); view.poll = null; }
       const tabs = element('div', '', 'account-platform-tabs');
       tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', '音乐平台'); tabs.setAttribute('aria-orientation', 'horizontal');
       body.replaceChildren(tabs); views.clear(); state.platforms.forEach(data => createPlatform(data, tabs));
@@ -284,13 +328,20 @@
       initialized = true;
       message('连接后自动读取目录；平台镜像只读，刷新将跟随平台增删和改名。退出账号保留已同步歌单。');
       await showJob(state.job);
-    } catch (error) { message(error.message, true); }
+      return true;
+    } catch (error) { initialized = false; message(error.message, true); return false; }
     finally { initializing = false; }
   }
   panel.addEventListener('toggle', async () => {
     if (panel.open) {
       if (!initialized) await initialize();
-      else { try { await showJob((await api('job')).job); } catch (error) { message(error.message, true); } }
+      else {
+        try { await showJob((await api('job')).job); }
+        catch (error) {
+          if (error.status === 401) await initialize();
+          else message(error.message, true);
+        }
+      }
     } else {
       for (const view of views.values()) { try { await cancelQr(view); } catch (_) { /* 二维码仍会到期清理 */ } }
     }

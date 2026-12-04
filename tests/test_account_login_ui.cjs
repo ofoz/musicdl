@@ -28,6 +28,8 @@ async function setup(userAgent = 'Mozilla Android 10', browser = {}) {
   const timers = new Map(), calls = []; let nextTimer = 0, sequence = 0, now = 1000, pollResult = async () => ({ status: 'waiting' });
   const fetch = async (url, options) => {
     const path = url.slice('/api/accounts/'.length); calls.push(path);
+    const reply = browser.respond?.(path, options);
+    if (reply) return { ok: reply.status < 400, status: reply.status, json: async () => reply.body };
     let result;
     if (path === 'session') result = { csrf: 'test' };
     else if (path === 'state') result = { platforms: [{ id: 'qq', label: 'QQ 音乐' }, { id: 'netease', label: '网易云' }, { id: 'kugou', label: '酷狗' }, { id: 'qishui', label: '汽水' }], job: null };
@@ -47,6 +49,7 @@ async function setup(userAgent = 'Mozilla Android 10', browser = {}) {
   const all = (node = nodes.accountSyncBody) => node.hidden ? [] : [node, ...node.children.flatMap(child => all(child))];
   const find = text => all().find(node => node.textContent === text);
   return { nodes, document, window, calls, timers, find, all,
+    reopen: async () => { panel.open = false; await panel.events.toggle(); panel.open = true; await panel.events.toggle(); },
     setPoll: fn => { pollResult = fn; }, advance: ms => { now += ms; },
     resume: () => { window.events.focus(); document.events.visibilitychange(); window.events.pageshow(); },
   };
@@ -199,4 +202,35 @@ test('桌面端只提供二维码登录，不显示手机 App 登录或平台唤
 test('使用桌面 UA 的触屏 iPad 仍显示手机 App 登录', async () => {
   const app = await setup('Mozilla Macintosh', { navigator: { platform: 'MacIntel', maxTouchPoints: 5 } });
   assert.ok(app.find('手机 App 登录'));
+});
+
+test('重新展开面板遇到失效会话时当次恢复，无须再关闭一次', async () => {
+  let expired = false;
+  const app = await setup('Mozilla Windows', { respond: path => {
+    if (path === 'job' && expired) { expired = false; return { status: 401, body: { error: '设备会话已失效' } }; }
+  } });
+  expired = true;
+  await app.reopen();
+  assert.equal(app.calls.filter(path => path === 'session').length, 2);
+  assert.ok(app.find('扫码连接'));
+  assert.match(app.nodes.accountSyncNotice.textContent, /连接后自动读取目录/);
+});
+
+test('操作遇到失效会话时恢复面板，但不重放修改请求', async () => {
+  let expired = true;
+  const app = await setup('Mozilla Windows', { respond: path => {
+    if (path === 'qq/logout' && expired) { expired = false; return { status: 401, body: { error: '设备会话已失效' } }; }
+  } });
+  await app.find('退出账号').onclick();
+  assert.equal(app.calls.filter(path => path === 'qq/logout').length, 1);
+  assert.equal(app.calls.filter(path => path === 'session').length, 2);
+  assert.match(app.nodes.accountSyncNotice.textContent, /设备会话已更新/);
+});
+
+test('浏览器不保存 Cookie 时给出明确原因且不反复申请会话', async () => {
+  const app = await setup('Mozilla Windows', { respond: path => path === 'state'
+    ? { status: 401, body: { error: '设备会话已失效' } } : undefined });
+  assert.match(app.nodes.accountSyncNotice.textContent, /浏览器未能保存账号会话/);
+  assert.equal(app.calls.filter(path => path === 'session').length, 1);
+  assert.equal(app.calls.filter(path => path === 'state').length, 1);
 });

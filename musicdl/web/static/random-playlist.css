@@ -1,0 +1,84 @@
+.random-playlist-trigger { justify-content: center; cursor: pointer; }
+.random-playlist-trigger svg { flex-shrink: 0; }
+.playlist-draw {
+  --draw-bg: #ffffff;
+  --draw-text: #1e293b;
+  --draw-muted: #64748b;
+  --draw-accent: #356452;
+  --draw-border: #dbe9e2;
+  --draw-surface: #f8fbf9;
+  --draw-selected: #edf7f1;
+  --draw-selected-border: #82b49a;
+  --draw-icon-bg: #e6f3eb;
+  --draw-primary: #356452;
+  --draw-primary-text: #ffffff;
+  --draw-shadow: #173d2926;
+  --draw-glow: #8bc6a536;
+  --draw-backdrop: #33415547;
+  --draw-card-shadow: #173d2914;
+  --draw-shell: #edf7f18c; padding: 0; width: min(820px, calc(100vw - 24px)); max-height: calc(100dvh - 32px); border: 1px solid var(--draw-border); border-radius: 28px; background: var(--draw-bg); color: var(--draw-text); box-shadow: 0 36px 100px var(--draw-shadow); overflow: auto; }
+.playlist-draw::backdrop { background: var(--draw-backdrop); backdrop-filter: blur(8px); }
+.playlist-draw[open] { animation: draw-dialog-in .3s ease-out both; }
+.playlist-draw [hidden] { display: none !important; }
+.playlist-draw__shell { padding: 24px 30px; background: radial-gradient(ellipse at 50% 45%, var(--draw-shell), transparent 75%); }
+.playlist-draw__toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+.playlist-draw__eyebrow { color: var(--draw-accent); font-size: 10px; letter-spacing: 2px; }
+.playlist-draw__tools { display: flex; gap: 8px; align-items: center; }
+.playlist-draw h2 { font-size: clamp(20px, 3.5vw, 28px); font-weight: 700; text-align: center; letter-spacing: -.5px; margin: 0; }
+#playlistDrawHint { text-align: center; color: var(--draw-muted); font-size: 12px; margin: 10px 0 0; }
+.playlist-draw__sources { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 32px 0; }
+.playlist-draw__source-icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 15px; color: var(--draw-accent); background: var(--draw-icon-bg); font-size: 30px; }
+.playlist-draw__sources strong { font-size: 20px; }
+.playlist-draw__sources span:not(.playlist-draw__source-icon) { color: var(--draw-muted); font-size: 12px; line-height: 1.8; }
+.playlist-draw__sources small { color: var(--draw-accent); font-size: 12px; margin-top: 12px; }
+.playlist-draw__stage { position: relative; isolation: isolate; margin: 24px 0 16px; min-height: 310px; display: grid; align-items: center; }
+.playlist-draw__halo { pointer-events: none; position: absolute; inset: 15% 25%; border-radius: 50%; background: var(--draw-glow); filter: blur(40px); }
+.playlist-draw__cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; padding: 16px 8px; }
+.playlist-draw__card { position: relative; min-width: 0; border: 1px solid var(--draw-border); border-radius: 12px; padding: 5px; background: var(--draw-bg); box-shadow: 0 5px 16px var(--draw-card-shadow); transform-origin: center; transition: opacity .6s, filter .4s, transform .8s cubic-bezier(.2,.8,.2,1), box-shadow .2s; }
+.playlist-draw__art { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: linear-gradient(145deg, hsl(var(--card-hue) 32% 40%), hsl(var(--card-hue) 32% 19%)); display: grid; place-items: center; }
+.playlist-draw__art span { color: #ecfff6b0; font-size: 30px; }
+.playlist-draw__art img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.playlist-draw__card p { padding: 6px 2px 2px; color: var(--draw-text); font-size: 10px; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; }
+.playlist-draw__card.is-lit { box-shadow: 0 0 0 2px var(--draw-selected-border), 0 0 26px var(--draw-glow); transform: translateY(-5px) rotate(-2deg); z-index: 2; }
+.playlist-draw__cards.is-revealed .playlist-draw__card { opacity: .13; filter: blur(2px); transform: scale(.88); }
+.playlist-draw__cards.is-revealed .playlist-draw__card.is-winner { opacity: 1; filter: none; z-index: 5; transform: translate(var(--winner-x), var(--winner-y)) scale(var(--winner-scale)); box-shadow: 0 0 0 1px var(--draw-selected-border), 0 16px 60px var(--draw-shadow), 0 0 45px var(--draw-glow); }
+.playlist-draw__footer { min-height: 68px; text-align: center; }
+#playlistDrawStatus { color: var(--draw-muted); font-size: 13px; line-height: 1.7; margin: 8px 0; overflow-wrap: anywhere; }
+.playlist-draw__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 14px; }
+/* 夜间模式复用全站的蓝灰底色，仅保留柔和的绿色强调。 */
+html.dark .playlist-draw {
+  --draw-bg: var(--dk-surface, #232a33);
+  --draw-text: var(--dk-text, #e6ecf3);
+  --draw-muted: var(--dk-text-3, #a9b5c2);
+  --draw-accent: #bfd7ca;
+  --draw-border: var(--dk-border, #3a4551);
+  --draw-surface: var(--dk-surface-2, #2b333d);
+  --draw-selected: #2c3f35;
+  --draw-selected-border: #719d85;
+  --draw-icon-bg: #344b3d;
+  --draw-primary: #b6d9c4;
+  --draw-primary-text: #213e2f;
+  --draw-shadow: #00000059;
+  --draw-glow: #6ea98729;
+  --draw-backdrop: #0f172a8c;
+  --draw-card-shadow: #00000026;
+  --draw-shell: #344b3d33;
+}
+@keyframes draw-dialog-in { from { opacity: 0; transform: translateY(20px) scale(.97); } to { opacity: 1; transform: none; } }
+@media (max-width: 540px) {
+  .playlist-draw { border-radius: 22px; }
+  .playlist-draw__shell { padding: 18px 16px; }
+  .playlist-draw__toolbar { margin-bottom: 20px; }
+  .playlist-draw__eyebrow { letter-spacing: 1px; font-size: 9px; }
+  .playlist-draw__sources { gap: 10px; padding: 24px 0; }
+  .playlist-draw__sources .soft-action--card { padding: 20px 14px; gap: 10px; }
+  .playlist-draw__sources strong { font-size: 18px; }
+  .playlist-draw__cards { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 8px 4px; }
+  .playlist-draw__stage { min-height: 290px; margin-top: 16px; }
+  .playlist-draw__card { padding: 4px; border-radius: 9px; }
+  .playlist-draw__card p { font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .playlist-draw[open] { animation: none; }
+  .playlist-draw *, .random-playlist-trigger { transition-duration: .01ms !important; }
+}

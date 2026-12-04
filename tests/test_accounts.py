@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from flask import Flask
@@ -77,6 +78,51 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(self.post('qq/start', headers={**self.headers, 'Sec-Fetch-Site': 'cross-site'}).status_code, 403)
         self.assertEqual(self.post('unknown/start').status_code, 404)
         self.assertEqual(self.client.get('/api/accounts/state').headers['Cache-Control'], 'no-store')
+
+    def test_session_cookie_supports_lan_http_and_keeps_https_secure(self):
+        cases = [
+            ('http://172.20.10.6:5050', False),
+            ('http://192.168.1.2:5050', False),
+            ('http://10.0.0.2:5050', False),
+            ('http://169.254.1.2:5050', False),
+            ('http://[fd12::1]:5050', False),
+            ('http://127.0.0.1:5050', False),
+            ('http://localhost:5050', False),
+            ('http://[::1]:5050', False),
+            ('https://172.20.10.6:5050', True),
+            ('https://localhost:5050', True),
+            ('https://music.dbas.fun', True),
+            ('http://music.dbas.fun', True),
+            ('http://8.8.8.8', True),
+        ]
+        with patch.dict(accounts.os.environ, {'SOUNDFLOW_PUBLIC_ORIGIN': '', 'SOUNDFLOW_ACCOUNT_INSECURE_COOKIE': ''}):
+            for index, (base_url, secure) in enumerate(cases):
+                with self.subTest(base_url=base_url):
+                    client = self.app.test_client()
+                    response = client.post('/api/accounts/session', base_url=base_url, json={}, headers={'X-SoundFlow-Client': 'web'}, environ_overrides={'REMOTE_ADDR': f'192.0.2.{index + 1}'})
+                    self.assertEqual(response.status_code, 200)
+                    hostname = accounts.urlsplit(base_url).hostname
+                    cookie = client.get_cookie(accounts.COOKIE, domain=hostname, path='/api/accounts')
+                    self.assertEqual(cookie.secure, secure)
+                    self.assertTrue(cookie.http_only)
+                    self.assertEqual(cookie.same_site, 'Strict')
+                    if not secure or base_url.startswith('https:'):
+                        self.assertEqual(client.get('/api/accounts/state', base_url=base_url).status_code, 200)
+        with patch.dict(accounts.os.environ, {'SOUNDFLOW_PUBLIC_ORIGIN': 'https://music.dbas.fun', 'SOUNDFLOW_ACCOUNT_INSECURE_COOKIE': '1'}):
+            with self.app.test_request_context(base_url='http://172.20.10.6:5050'):
+                self.assertTrue(accounts.secure_session_cookie())
+
+    def test_expired_session_can_reopen_without_exporting_previous_device_data(self):
+        self.connect()
+        with self.service.store.connect() as db:
+            db.execute('UPDATE sessions SET expires=0 WHERE owner=?', (self.owner,))
+        self.assertEqual(self.client.get('/api/accounts/state').status_code, 401)
+        session = self.client.post('/api/accounts/session', json={}, headers={'X-SoundFlow-Client': 'web'})
+        self.assertEqual(session.status_code, 200)
+        self.assertNotEqual(session.json['csrf'], self.headers['X-SoundFlow-CSRF'])
+        self.assertEqual(self.client.get('/api/accounts/state').status_code, 200)
+        self.assertTrue(all(not p.get('profile') for p in self.client.get('/api/accounts/state').json['platforms']))
+        self.assertEqual(self.post('qq/start').status_code, 403)
 
     def test_android_native_client_has_isolated_csrf_protected_session(self):
         native = self.app.test_client()
@@ -170,6 +216,25 @@ class AccountTests(unittest.TestCase):
             failed = self.sync(['1'], platform='qishui')
             self.assertEqual(failed['status'], 'partial')
             self.assertEqual(self.service.store.get(self.owner, 'snapshot:' + key), old)
+
+    def test_qishui_terminal_page_saves_available_tracks_when_catalog_count_is_higher(self):
+        self.connect('qishui')
+        def pages(owner, platform, op, args):
+            if op != 'tracks':
+                return None
+            offset = args['offset']
+            size = 100 if offset == 0 else 10
+            return {'total': None if offset == 0 else 110, 'platform_total': None if offset == 0 else 130,
+                    'tracks': [{'identifier': str(i), 'source': 'SodaMusicClient'} for i in range(offset, offset + size)],
+                    'next': 100 if offset == 0 else None}
+        self.gateway.handler = pages
+        job = self.sync(['1'], platform='qishui')
+        self.assertEqual(job['status'], 'completed')
+        self.assertEqual(len(job['keys']), 1)
+        self.assertEqual(job['warnings'], [{'id': '1', 'name': '同名歌单',
+                                             'message': '平台标记 130 首，接口可读取 110 首；已同步接口返回的曲目'}])
+        snapshot = self.service.store.get(self.owner, 'snapshot:' + job['keys'][0])
+        self.assertEqual(len(snapshot['tracks']), 110)
 
     def test_failed_page_and_repeated_page_preserve_previous_snapshot(self):
         self.connect()
