@@ -89,7 +89,8 @@ internal fun PlayerSystemBars(immersive: Boolean) {
         val controller = WindowCompat.getInsetsController(window, window.decorView)
         val previousBehavior = controller.systemBarsBehavior
         fun apply() {
-            WindowCompat.setDecorFitsSystemWindows(window, !immersive)
+            // 页面 Scaffold 和日间播放器各自处理 Insets，避免退出全屏后重复留白。
+            WindowCompat.setDecorFitsSystemWindows(window, false)
             if (immersive) {
                 controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                 controller.hide(WindowInsetsCompat.Type.systemBars())
