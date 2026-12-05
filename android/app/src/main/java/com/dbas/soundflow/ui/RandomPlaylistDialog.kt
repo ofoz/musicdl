@@ -4,6 +4,7 @@ import android.media.AudioManager
 import android.media.ToneGenerator
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
@@ -66,7 +67,8 @@ fun RandomPlaylistDialog(vm: AppViewModel) {
     AdaptiveDialog(onDismissRequest = vm::closeDraw, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
             RandomPlaylistPanel(state, vm.drawSound, tick, vm::selectDrawSource,
-                vm::toggleDrawSound, vm::closeDraw, vm::startDraw)
+                vm::toggleDrawSound, vm::closeDraw, vm::startDraw,
+                onDownload = if (vm.allowDownloads) { playlist -> vm.closeDraw(); vm.requestPlaylistDownload(playlist) } else null)
         }
     }
 }
@@ -76,7 +78,8 @@ fun RandomPlaylistDialog(vm: AppViewModel) {
 internal fun RandomPlaylistPanel(
     state: AppViewModel.DrawState, soundEnabled: Boolean, tick: Int = 0,
     onSource: (Boolean) -> Unit, onSound: () -> Unit, onClose: () -> Unit, onStart: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDownload: ((Playlist) -> Unit)? = null
 ) {
     val palette = LocalWebColors.current
     val choosing = state.phase == "choose"
@@ -131,7 +134,8 @@ internal fun RandomPlaylistPanel(
                                 rotationZ = angle; rotationY = flip; scaleX = scale; scaleY = scale
                                 alpha = if (revealed && !winner) 0f else 1f
                                 cameraDistance = 12 * density
-                            }.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surface)
+                            }.then(if (onDownload != null && (!revealed || winner)) Modifier.clickable { onDownload(playlist) } else Modifier)
+                                .clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surface)
                                 .border(if (winner && revealed) 2.dp else 1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
                                 .padding(3.dp)) {
                                 Box(Modifier.fillMaxWidth().height(58.dp).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
@@ -146,6 +150,8 @@ internal fun RandomPlaylistPanel(
                         }
                     }
                 }
+                if (onDownload != null && state.deck.isNotEmpty()) Text("轻点封面可下载这张歌单",
+                    style = MaterialTheme.typography.bodySmall, color = palette.muted)
                 if (state.phase == "loading") {
                     Spacer(Modifier.height(16.dp))
                     CircularProgressIndicator(Modifier.size(26.dp))

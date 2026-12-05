@@ -43,6 +43,80 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val player = PlayerController(app)
     val store = PlaylistStore(app)
     private val accountApi = AccountApi(app)
+    private val downloadQueue = DownloadQueue(app)
+    var allowDownloads by mutableStateOf(false)
+        private set
+    data class DownloadSelection(val title: String, val tracks: List<Track>)
+    var downloadSelection by mutableStateOf<DownloadSelection?>(null)
+        private set
+    var showDownloads by mutableStateOf(false)
+    var downloadSubmitting by mutableStateOf(false)
+        private set
+    data class DownloadItem(val record: DownloadRecord, val progress: DownloadQueue.Status?)
+    var downloadItems by mutableStateOf<List<DownloadItem>>(emptyList())
+        private set
+
+    /** 前台轮询和恢复可见时检查；请求失败时收起入口，后台工作仍会逐首校验服务端开关。 */
+    suspend fun refreshDownloads(checkConfig: Boolean = true) {
+        if (checkConfig) {
+            val enabled = try { Api.runtimeConfig().allowDownload }
+                catch (error: CancellationException) { throw error }
+                catch (_: Exception) { false }
+            updateDownloadAvailability(enabled)
+        }
+        downloadItems = withContext(Dispatchers.IO) {
+            downloadQueue.records().asReversed().map { DownloadItem(it, runCatching { downloadQueue.status(it.managerId) }.getOrNull()) }
+        }
+    }
+
+    internal fun updateDownloadAvailability(enabled: Boolean) {
+        allowDownloads = enabled
+        if (!enabled) downloadSelection = null
+    }
+
+    fun requestDownload(title: String, tracks: List<Track>) {
+        if (!allowDownloads) { notify("本站已关闭下载，仅支持在线收听"); return }
+        val songs = tracks.distinctBy(DownloadRules::key)
+        if (songs.isEmpty()) { notify("暂无可下载曲目"); return }
+        downloadSelection = DownloadSelection(title, songs)
+    }
+
+    fun requestPlaylistDownload(playlist: Playlist) {
+        if (!allowDownloads) return
+        if (playlist.tracks.isNotEmpty()) requestDownload(playlist.name, playlist.tracks)
+        else if (playlist.id.isNotBlank()) viewModelScope.launch {
+            try { requestDownload(playlist.name, Api.discoveryDetail(playlist.id).tracks) }
+            catch (error: CancellationException) { throw error }
+            catch (error: Exception) { notify(errorMessage(error, "无法获取歌单曲目，请重试")) }
+        }
+    }
+
+    fun dismissDownloadSelection() { downloadSelection = null }
+    fun needsDownloadPermission() = downloadQueue.needsStoragePermission()
+
+    fun enqueueDownloads(tracks: List<Track>) {
+        if (downloadSubmitting || tracks.isEmpty()) return
+        downloadSubmitting = true
+        viewModelScope.launch {
+            try {
+                if (!Api.runtimeConfig().allowDownload) throw DownloadDisabledException()
+                val count = withContext(Dispatchers.IO) { downloadQueue.enqueue(tracks) }
+                downloadSelection = null
+                showDownloads = true
+                refreshDownloads()
+                notify(if (count > 0) "已加入 $count 首下载任务，保存到 Download/SoundFlow" else "这些歌曲已下载或已在队列中")
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { notify(errorMessage(error, "无法添加下载任务，请重试")); refreshDownloads() }
+            finally { downloadSubmitting = false }
+        }
+    }
+
+    fun cancelDownload(key: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { downloadQueue.cancel(key) }
+            refreshDownloads(checkConfig = false)
+        }
+    }
 
     // ---- 搜索 ----
     private val _searchResults = MutableStateFlow<List<Track>>(emptyList())
@@ -765,6 +839,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun syncAccountPlaylists(platform: String) = startAccountSync(platform, _accountUi.value.selectedPlaylistIds.toList())
 
+    fun downloadAccountPlaylists(platform: String) {
+        if (allowDownloads) startAccountSync(platform, _accountUi.value.selectedPlaylistIds.toList(), downloadAfter = true)
+    }
+
     fun refreshSyncedPlaylists(platform: String) {
         val available = _accountUi.value.platforms.firstOrNull { it.id == platform }?.catalog.orEmpty().map { it.id }.toSet()
         val ids = _playlists.value.filter { it.platform == platform && it.sourceKey.isNotBlank() }
@@ -787,7 +865,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun startAccountSync(platform: String, ids: List<String>) {
+    private fun startAccountSync(platform: String, ids: List<String>, downloadAfter: Boolean = false) {
         if (ids.isEmpty() || _accountUi.value.syncing) return
         accountSyncJob?.cancel()
         accountSyncJob = viewModelScope.launch {
@@ -799,7 +877,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     preferences.edit().putStringSet("started_jobs", setOf(started.id)).commit()
                     _accountUi.value = _accountUi.value.copy(job = started)
                 }
-                watchAccountJob(started)
+                watchAccountJob(started, downloadAfter)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -819,7 +897,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun canAcceptJob(job: AccountJob?) = acceptAccountResult(job, preferences.getLong("cleared_at", 0),
         preferences.getStringSet("blocked_jobs", emptySet()).orEmpty(), preferences.getStringSet("started_jobs", emptySet()).orEmpty())
 
-    private suspend fun watchAccountJob(initial: AccountJob?) {
+    private suspend fun watchAccountJob(initial: AccountJob?, downloadAfter: Boolean = false) {
         val epoch = libraryEpoch
         if (!canAcceptJob(initial)) {
             _accountUi.value = _accountUi.value.copy(syncing = false, message = "已忽略清空前的同步结果，可重新选择歌单同步")
@@ -850,6 +928,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val warnings = finished?.warnings.orEmpty().joinToString("；") { "${it.name}：${it.warning}" }
         _accountUi.value = _accountUi.value.copy(job = finished, syncing = false,
             message = displayMessage(message + if (warnings.isBlank()) "" else "\n$warnings"))
+        if (downloadAfter && finished?.status in setOf("completed", "partial")) {
+            requestDownload("所选平台歌单", result.playlists.flatMap { it.tracks })
+        }
     }
 
     fun deletePlaylist(key: String) {

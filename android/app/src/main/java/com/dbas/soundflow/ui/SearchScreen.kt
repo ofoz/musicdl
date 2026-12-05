@@ -81,6 +81,7 @@ fun SearchScreen(vm: AppViewModel) {
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("SoundFlow", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = LocalWebColors.current.brandText)
+            DownloadsButton(vm)
             SoftButton(onClick = { sourceDialog = true }) { Text("音源 ${vm.selectedSources.size}") }
             ThemeButton(vm)
         }
@@ -138,12 +139,15 @@ fun SearchScreen(vm: AppViewModel) {
             is AppViewModel.SearchState.Finished -> "共找到 ${s.count} 首"
             is AppViewModel.SearchState.Error -> "搜索出错：${s.message}"
         }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             statusText,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+            modifier = Modifier.weight(1f).padding(horizontal = 20.dp, vertical = 4.dp)
         )
+        BatchDownloadButton(vm, "搜索结果", results)
+        }
 
         // 结果列表
         LazyColumn(

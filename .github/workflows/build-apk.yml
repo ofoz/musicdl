@@ -38,6 +38,7 @@ jobs:
           python -m unittest discover -s tests -p test_sync_codes.py -v
           python -m unittest discover -s tests -p test_charts.py -v
           python -m unittest discover -s tests -p test_accounts.py -v
+          python -m unittest discover -s tests -p test_direct_download.py -v
           node --check musicdl/web/static/app.js
           node --check musicdl/web/static/accounts.js
           node --check musicdl/web/static/account-handoff.js

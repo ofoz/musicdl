@@ -20,6 +20,7 @@ fun FavoriteActions(vm: AppViewModel, track: Track, showManage: Boolean = false)
     val playlists by vm.playlists.collectAsState()
     val favorite = playlists.isFavorite(track)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TrackDownloadButton(vm, track)
         SoftIconButton(onClick = { vm.toggleFavorite(track) }) {
             Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (favorite) "取消收藏" else "收藏到我的私藏", Modifier.size(18.dp))
         }
@@ -34,12 +35,16 @@ fun FavoriteDialog(vm: AppViewModel, track: Track) {
     AdaptiveAlertDialog(onDismissRequest = { vm.favoriteTarget = null }, title = { Text("收藏到歌单") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(track.songName, style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(track.songName, Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.titleSmall)
+                    TrackDownloadButton(vm, track)
+                }
                 LazyColumn(Modifier.heightIn(max = 280.dp)) {
                     items(playlists.filter { it.sourceKey.isBlank() }, key = { it.stableKey }) { playlist ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(playlist.tracks.any { it.favoriteKey() == track.favoriteKey() }, onCheckedChange = { vm.toggleInPlaylist(playlist.stableKey, track) })
                             Text(playlist.name, Modifier.weight(1f))
+                            BatchDownloadButton(vm, playlist.name, playlist.tracks)
                         }
                     }
                 }

@@ -39,6 +39,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import com.dbas.soundflow.ui.*
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -73,6 +77,16 @@ private object Tabs {
 
 @Composable
 fun SoundFlowApp(vm: AppViewModel) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(vm, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var tick = 0
+            while (true) {
+                vm.refreshDownloads(checkConfig = tick++ % 5 == 0)
+                delay(1000)
+            }
+        }
+    }
     val message by vm.syncMessage.collectAsState()
     val context = LocalContext.current
     LaunchedEffect(message) { message?.let {
@@ -117,6 +131,8 @@ fun SoundFlowApp(vm: AppViewModel) {
     if (vm.showFullPlayer) FullPlayerScreen(vm)
     if (vm.draw.open) RandomPlaylistDialog(vm)
     vm.favoriteTarget?.let { FavoriteDialog(vm, it) }
+    vm.downloadSelection?.let { DownloadSelectionDialog(vm, it) }
+    if (vm.showDownloads) DownloadsDialog(vm)
     if (vm.playbackLoading) androidx.compose.material3.AlertDialog(
         onDismissRequest = vm::cancelPreparingPlayback, title = { Text("正在准备播放") },
         text = { Text("正在载入歌单曲目…") }, confirmButton = { SoftButton(onClick = vm::cancelPreparingPlayback) { Text("取消") } })

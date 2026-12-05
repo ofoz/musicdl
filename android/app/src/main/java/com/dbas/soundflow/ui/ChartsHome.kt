@@ -31,7 +31,8 @@ fun ChartsHome(vm: AppViewModel) {
     ChartsContent(charts, platform, state, vm::openDraw, vm::selectChartPlatform,
         { vm.selectChart(it) },
         { state.chart?.let { vm.selectChart(it, refresh = true) } ?: vm.loadCharts() },
-        vm::playFromChart, { FavoriteActions(vm, it) })
+        vm::playFromChart, { FavoriteActions(vm, it) },
+        batchActions = { BatchDownloadButton(vm, state.chart?.title ?: "榜单", state.detail?.tracks.orEmpty()) })
 }
 
 /** 真实首页与设备截图共用同一套布局；保留来源、刷新、收藏和播放回调。 */
@@ -40,7 +41,8 @@ fun ChartsHome(vm: AppViewModel) {
 internal fun ChartsContent(
     charts: List<MusicChart>, platform: String, state: AppViewModel.ChartState,
     onDraw: () -> Unit, onPlatform: (String) -> Unit, onChart: (MusicChart) -> Unit,
-    onRefresh: () -> Unit, onPlay: (Int) -> Unit, favorites: @Composable (Track) -> Unit
+    onRefresh: () -> Unit, onPlay: (Int) -> Unit, favorites: @Composable (Track) -> Unit,
+    batchActions: @Composable () -> Unit = {}
 ) {
     val palette = LocalWebColors.current
     val detail = state.detail
@@ -94,6 +96,7 @@ internal fun ChartsContent(
                     detail?.let { Text("${it.tracks.size} 首", Modifier.padding(start = 5.dp), fontSize = 11.sp, color = palette.muted) }
                 }
                 Row(Modifier.testTag("chart-actions"), verticalAlignment = Alignment.CenterVertically) {
+                    batchActions()
                     SoftIconButton(onClick = onRefresh, enabled = !state.loading, modifier = Modifier.size(32.dp), borderless = true) {
                         Icon(Icons.Rounded.Refresh, "刷新榜单", Modifier.size(17.dp))
                     }

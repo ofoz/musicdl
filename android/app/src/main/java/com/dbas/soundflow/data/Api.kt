@@ -51,6 +51,29 @@ object Api {
 
     suspend fun charts(): List<MusicChart> = getChartJson<ChartsResponse>("/api/charts").charts
 
+    suspend fun runtimeConfig(): RuntimeConfig = withContext(Dispatchers.IO) {
+        val call = client.newCall(Request.Builder().url("$BASE_URL/api/config").header("Cache-Control", "no-cache").build())
+        call.timeout().timeout(5, TimeUnit.SECONDS)
+        call.execute().use { response ->
+            check(response.isSuccessful) { "配置暂不可用" }
+            json.decodeFromString<RuntimeConfig>(response.body?.string().orEmpty())
+        }
+    }
+
+    suspend fun prepareDownload(track: Track): DownloadTicket = withContext(Dispatchers.IO) {
+        client.newCall(Request.Builder().url("$BASE_URL/api/download/prepare")
+            .post(json.encodeToString(DownloadRules.metadata(track)).toRequestBody("application/json".toMediaType()))
+            .build()).execute().use { response ->
+            if (response.code == 403) throw DownloadDisabledException()
+            check(response.code != 404) { "服务器尚未更新下载功能，请先更新服务器" }
+            val raw = response.body?.string().orEmpty()
+            check(response.isSuccessful) { "这首歌暂时无法下载，请稍后重试" }
+            json.decodeFromString<DownloadTicket>(raw).also {
+                check(DownloadRules.directUrl(it.url)) { "未取得音源直链，已停止下载" }
+            }
+        }
+    }
+
     suspend fun chart(id: String): ChartDetail = getChartJson("/api/charts/$id")
 
     suspend fun discover(): List<Playlist> = getChartJson<DiscoveryResponse>("/api/discover/playlists").playlists

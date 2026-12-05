@@ -83,6 +83,7 @@ import com.dbas.soundflow.data.*
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.horizontalScroll
 
@@ -122,7 +123,10 @@ fun PlaylistScreen(vm: AppViewModel) {
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { SectionTitle("导入歌单") }
+        item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) { SectionTitle("导入歌单") }
+            DownloadsButton(vm)
+        } }
         item { PlatformAccountCard(vm) }
         item { SyncImportCard(vm) }
         item { BackupCard(vm) }
@@ -162,7 +166,8 @@ fun PlaylistScreen(vm: AppViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Spacer(Modifier.height(12.dp))
-                            Row {
+                            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                BatchDownloadButton(vm, result.title, result.tracks)
                                 SoftButton(
                                     onClick = { vm.saveParsedPlaylist() }) {
                                     Icon(Icons.Rounded.Save, null, Modifier.size(18.dp))
@@ -190,6 +195,7 @@ fun PlaylistScreen(vm: AppViewModel) {
                     }
                 }
                 SoftButton(onClick = { clearAll = true }, enabled = playlists.isNotEmpty()) { Text("清空全部") }
+                BatchDownloadButton(vm, "我的全部歌单", playlists.flatMap { it.tracks })
                 ThemeButton(vm)
             }
         }
@@ -222,7 +228,10 @@ fun PlaylistScreen(vm: AppViewModel) {
                 onDelete = { deleteTarget = playlist },
                 onRename = { editing = playlist; name = playlist.name },
                 onFavorite = { vm.favoriteTarget = it },
-                onRetry = { vm.retryPlaylistImport(playlist) }
+                onRetry = { vm.retryPlaylistImport(playlist) },
+                downloadEnabled = vm.allowDownloads,
+                onDownload = { vm.requestPlaylistDownload(playlist) },
+                onDownloadTrack = { vm.requestDownload(it.songName, listOf(it)) }
             )
         }
     }
@@ -344,6 +353,10 @@ private fun PlatformAccountCard(vm: AppViewModel) {
                                 modifier = Modifier.fillMaxWidth().height(48.dp)) {
                                 if (state.syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
                                 Spacer(Modifier.width(8.dp)); Text(if (state.syncing) "正在同步…" else "同步所选歌单")
+                            }
+                            if (vm.allowDownloads) SoftButton(onClick = { vm.downloadAccountPlaylists(current.id) },
+                                enabled = !state.syncing && state.selectedPlaylistIds.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                                Text("同步并下载所选歌单")
                             }
                         }
                     }
@@ -543,7 +556,10 @@ private fun PlaylistCard(
     onDelete: () -> Unit,
     onRename: () -> Unit,
     onFavorite: (Track) -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    downloadEnabled: Boolean,
+    onDownload: () -> Unit,
+    onDownloadTrack: (Track) -> Unit
 ) {
     Card(shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.animateContentSize()) {
@@ -593,6 +609,7 @@ private fun PlaylistCard(
                 Box {
                     SoftIconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "歌单操作") }
                     AdaptiveDropdownMenu(menu, { menu = false }) {
+                        if (downloadEnabled && playlist.tracks.isNotEmpty()) DropdownMenuItem(text = { Text("批量下载") }, onClick = { menu = false; onDownload() })
                         if (playlist.status == "error" && playlist.url.isNotBlank()) DropdownMenuItem(text = { Text("重新导入") }, onClick = { menu = false; onRetry() })
                         if (playlist.sourceKey.isBlank()) DropdownMenuItem(text = { Text("重命名") }, onClick = { menu = false; onRename() })
                         DropdownMenuItem(text = { Text("删除歌单") }, onClick = { menu = false; onDelete() })
@@ -630,6 +647,9 @@ private fun PlaylistCard(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                            if (downloadEnabled) SoftIconButton(onClick = { onDownloadTrack(track) }) {
+                                Icon(Icons.Rounded.Download, "下载《${track.songName}》", Modifier.size(18.dp))
                             }
                             SoftButton(onClick = { onFavorite(track) }) { Text("收藏") }
                             SoftIconButton(onClick = { onPlayIndex(i) }) {

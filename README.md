@@ -233,7 +233,7 @@ docker compose up -d --build musicdl
 
 Compose 挂载整个 `config/` 目录，兼容编辑器通过替换文件保存。实际 `config/runtime.json` 不提交 Git、不打进镜像，后续更新代码不会覆盖服务器设置；仓库只提供默认关闭的 `config/runtime.example.json`。直接用 Python 启动也读取同一文件，只有自定义文件路径时才需在启动前设置 `MUSICDL_RUNTIME_CONFIG`。
 
-保留歌单载入曲目仅支持在线收听的限制；Android 原生端保持现有在线收听范围，不新增下载入口。
+网页保留歌单载入曲目仅支持在线收听的限制。Android 2.6.0 起支持单曲及歌单多选批量下载，共用本配置：手机从独立 HTTPS 音源 CDN 下载原始文件，保存到 Download/SoundFlow；服务器只解析直链，不中转音频。下载记录可查看进度、取消、重试；已下载且文件仍在的歌曲不重复下载。首次使用前须先更新服务器，以提供 /api/download/prepare 接口。
 
 ## 歌单、账号与备份
 

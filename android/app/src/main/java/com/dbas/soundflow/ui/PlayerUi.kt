@@ -81,6 +81,7 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             Text(track.singers, fontSize = 11.sp, color = palette.muted,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        TrackDownloadButton(vm, track)
         SoftIconButton(onClick = vm.player::toggle) {
             Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停")
         }
@@ -92,7 +93,7 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
                 TrackRow(item, onClick = { vm.player.playIndex(index); queue = false }, trailing = { FavoriteActions(vm, item) })
             }
         } }, confirmButton = { SoftButton(onClick = { queue = false }) { Text("关闭") } },
-        dismissButton = { SoftButton(onClick = { vm.player.next(); queue = false }) { Text("下一首") } })
+        dismissButton = { BatchDownloadButton(vm, "播放队列", state.queue) })
 }
 
 @Composable
@@ -116,7 +117,8 @@ fun FullPlayerScreen(vm: AppViewModel) {
             itemsIndexed(state.queue) { index, item ->
                 TrackRow(item, onClick = { vm.player.playIndex(index); queue = false }, trailing = { FavoriteActions(vm, item) })
             }
-        } }, confirmButton = { SoftButton(onClick = { queue = false }) { Text("关闭") } })
+        } }, confirmButton = { SoftButton(onClick = { queue = false }) { Text("关闭") } },
+        dismissButton = { BatchDownloadButton(vm, "播放队列", state.queue) })
 }
 
 /** 日间封面与歌词并列/上下排布；夜间独占歌词舞台，布局随可用宽高变化。 */
@@ -208,7 +210,7 @@ internal fun PlayerContent(
                         AdaptiveDropdownMenu(actionsOpen, onDismissRequest = { actionsOpen = false }) {
                             DropdownMenuItem(text = { Text("播放队列（${state.queueSize}）") }, onClick = { actionsOpen = false; onQueue() })
                             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("收藏", Modifier.padding(end = 12.dp)); favorites()
+                                Text("歌曲操作", Modifier.padding(end = 12.dp)); favorites()
                             }
                             DropdownMenuItem(text = { Text("刷新歌词") }, onClick = { actionsOpen = false; onRetryLyrics() })
                         }

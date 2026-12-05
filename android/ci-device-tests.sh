@@ -5,7 +5,8 @@ adb install -r device-apks/app/*.apk
 adb install -r device-apks/tests/*.apk
 offline_class=com.dbas.soundflow.ui.OfflineNetworkDeviceTest
 car_class=com.dbas.soundflow.ui.CarDisplayDeviceTest
-adb shell am instrument -w -r -e notClass "$offline_class,$car_class" com.dbas.soundflow.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/instrumentation.txt
+fixture_base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/android/app/src/androidTest/assets/downloads"
+adb shell am instrument -w -r -e downloadFixtureBase "$fixture_base" -e notClass "$offline_class,$car_class" com.dbas.soundflow.test/androidx.test.runner.AndroidJUnitRunner | tee device-results/instrumentation.txt
 # 车机采用实际模拟器窗口，分别覆盖竖屏、横屏和不同系统逻辑密度。
 trap 'adb shell wm size reset; adb shell wm density reset; adb shell svc wifi enable; adb shell svc data enable' EXIT
 for profile in portrait-160 portrait-240 landscape-160; do

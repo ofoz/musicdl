@@ -29,6 +29,7 @@ from .charts import create_charts_blueprint, track_metadata
 from .discovery import create_discovery_blueprint
 from .accounts import create_accounts_blueprint
 from .runtime_config import RuntimeConfig
+from .direct_download import create_direct_download_blueprint
 
 from musicdl import musicdl
 from musicdl.modules.sources import MusicClientBuilder, BuildMusicClient
@@ -2286,6 +2287,10 @@ def api_track_resolve():
     payload['cross_source'] = bool(source and actual_source and actual_source != source)
     payload['resume_position'] = float(data.get('position') or 0)
     return jsonify({'success': True, 'track': payload})
+
+
+app.register_blueprint(create_direct_download_blueprint(
+    RUNTIME_CONFIG, REGISTRY, SongInfo, resolve_instant_stream, normalize_http_url))
 
 
 def run_server(host='127.0.0.1', port=5050, work_dir=None):
