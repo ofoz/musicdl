@@ -85,11 +85,22 @@ class FeatureParityDeviceTest {
         compose.runOnIdle { dark = true }
         screenshot("home-320-dark")
         compose.onNodeWithContentDescription("随机歌单").performClick()
-        compose.onNodeWithText("这一次，想去哪里？").assertIsDisplayed()
-        compose.onNodeWithText("我的歌单").assertIsSelected()
-        compose.onNodeWithText("网络歌单").performClick().assertIsSelected()
-        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithText("下一首，交给一点运气").assertIsDisplayed()
+        compose.onNodeWithTag("draw-source-local").performScrollTo().assertIsSelected()
+        compose.onNodeWithTag("draw-source-network").performScrollTo().performClick().assertIsSelected()
+        compose.onNodeWithTag("draw-sound").assertIsOn().performClick().assertIsOff()
+        compose.runOnIdle {
+            assertTrue(vm.draw.network)
+            assertFalse(vm.drawSound)
+            assertFalse(testApplication.getSharedPreferences("soundflow_preferences", 0).getBoolean("draw_sound", true))
+        }
+        compose.onNodeWithText("取消").performClick()
         compose.runOnIdle { assertFalse(vm.draw.open); assertFalse(vm.showFullPlayer) }
+        compose.onNodeWithContentDescription("随机歌单").performClick()
+        compose.onNodeWithTag("draw-sound").assertIsOff()
+        compose.onNodeWithTag("draw-source-local").performScrollTo().assertIsSelected()
+        compose.onNodeWithContentDescription("关闭随机歌单").performClick()
+        compose.runOnIdle { assertFalse(vm.draw.open) }
     }
 
     @Test fun playlistManagementUsesSameControlsInBothThemes() {

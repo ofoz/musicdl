@@ -97,7 +97,7 @@ class CarDisplayDeviceTest {
         val target = when {
             name == "display-settings" -> "display-settings-dialog"
             name == "display-menu" -> "adaptive-dropdown-menu"
-            name == "random-dialog" -> "random-playlist-dialog"
+            name.startsWith("random-dialog") -> "random-playlist-dialog"
             name.startsWith("network-dialog") -> "network-failure-dialog"
             else -> "car-screen"
         }
@@ -161,11 +161,17 @@ class CarDisplayDeviceTest {
             assertTitleReadable(42f)
             screenshot("home-car-$theme")
         }
-        compose.onNodeWithContentDescription("随机歌单").performClick()
-        compose.onNodeWithText("关闭").performScrollTo().assertIsDisplayed()
-        screenshot("random-dialog")
-        compose.onNodeWithText("关闭").performClick()
-        compose.runOnIdle { assertFalse(vm.draw.open) }
+        for (theme in listOf("light", "dark")) {
+            compose.runOnIdle { vm.chooseTheme(theme); systemFontScale = 1.3f }
+            compose.onNodeWithContentDescription("随机歌单").performClick()
+            compose.onNodeWithText("取消").assertIsDisplayed()
+            compose.onNodeWithTag("draw-start").assertIsDisplayed()
+            screenshot("random-dialog-$theme")
+            compose.onNodeWithTag("draw-source-network").performScrollTo().performClick().assertIsSelected()
+            compose.onNodeWithText("取消").performClick()
+            compose.runOnIdle { assertFalse(vm.draw.open) }
+        }
+        compose.runOnIdle { systemFontScale = 1f }
         compose.runOnIdle { vm.chooseDisplayMode(DisplayMode.STANDARD) }
         compose.waitForIdle()
         assertEquals(context.resources.displayMetrics.density, effectiveDensity, .01f)
