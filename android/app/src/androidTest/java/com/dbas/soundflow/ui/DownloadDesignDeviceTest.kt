@@ -101,7 +101,7 @@ class DownloadDesignDeviceTest {
         var dark by mutableStateOf(false)
         val chart = MusicChart(id = "fixture", title = "热歌榜")
         compose.setContent { SoundFlowTheme(if (dark) "dark" else "light") {
-            Surface { Box(Modifier.width(320.dp).height(570.dp).testTag("download-home")) {
+            Surface(Modifier.safeDrawingPadding()) { Box(Modifier.width(320.dp).height(570.dp).testTag("download-home")) {
                 if (library) PlaylistScreen(vm) else ChartsContent(listOf(chart), "qq",
                     AppViewModel.ChartState(chart, ChartDetail(tracks = tracks), false), {}, {}, {}, {}, {},
                     { FavoriteActions(vm, it) }, batchActions = { BatchDownloadButton(vm, "热歌榜", tracks) })
