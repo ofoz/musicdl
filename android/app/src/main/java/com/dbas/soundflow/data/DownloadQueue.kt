@@ -57,7 +57,7 @@ class DownloadQueue(private val context: Context,
                 if (old?.status in DownloadRules.active) return@forEach
                 if (old?.status == "done" && exists(old.managerId)) return@forEach
                 if (old != null && old.managerId > 0) manager.remove(old.managerId)
-                save(DownloadRecord(key, DownloadRules.metadata(track)))
+                save(DownloadRecord(key, DownloadRules.metadata(track), forceRefresh = old != null))
                 added++
             }
             if (added > 0) schedule()
@@ -178,7 +178,7 @@ class DownloadQueueWorker(context: Context, params: WorkerParameters) : Coroutin
                     }
                 } else {
                     if (queue.updateActive(record.key) { it.copy(status = "resolving", message = "正在获取原始音源") } == null) continue
-                    val ticket = Api.prepareDownload(record.track)
+                    val ticket = Api.prepareDownload(record.track, refresh = record.forceRefresh)
                     queue.start(record, ticket)
                 }
             } catch (error: CancellationException) { throw error }

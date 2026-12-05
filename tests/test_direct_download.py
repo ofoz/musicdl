@@ -91,9 +91,24 @@ class DirectDownloadTests(unittest.TestCase):
                 self.assertEqual(self.client.post('/api/download/prepare', json=self.track).status_code, 503)
 
     def test_invalid_metadata_is_rejected_without_resolving(self):
-        for data in [None, [], {}, {'song_name': '测试'}, {'source': 'QQMusicClient'}]:
+        for data in [None, [], {}, {'source': 'QQMusicClient'}]:
             self.assertEqual(self.client.post('/api/download/prepare', json=data).status_code, 400)
         self.resolve.assert_not_called()
+
+    def test_old_metadata_without_source_uses_same_default_as_playlist_activation(self):
+        result = self.client.post('/api/download/prepare', json={'song_name': '测试'})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(self.resolve.call_args.args[1]['source'], 'QQMusicClient')
+
+    def test_failed_download_can_refresh_url_without_mutating_current_playback(self):
+        song = SimpleNamespace(download_url='https://cdn.test/expired.mp3')
+        self.registry.get.return_value = dict(song_info=song, source='QQMusicClient')
+        result = self.client.post('/api/download/prepare', json={'token': 'current', 'refresh': True})
+        self.assertEqual(result.status_code, 200)
+        prepared = self.resolve.call_args.args[0]
+        self.assertIsNot(prepared, song)
+        self.assertEqual(prepared.download_url, '')
+        self.assertEqual(song.download_url, 'https://cdn.test/expired.mp3')
 
 
 if __name__ == '__main__':

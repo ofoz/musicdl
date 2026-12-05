@@ -8,6 +8,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -60,9 +64,11 @@ object Api {
         }
     }
 
-    suspend fun prepareDownload(track: Track): DownloadTicket = withContext(Dispatchers.IO) {
+    suspend fun prepareDownload(track: Track, refresh: Boolean = false): DownloadTicket = withContext(Dispatchers.IO) {
+        val payload = JsonObject(json.encodeToJsonElement(DownloadRules.metadata(track)).jsonObject +
+            ("refresh" to JsonPrimitive(refresh)))
         client.newCall(Request.Builder().url("$BASE_URL/api/download/prepare")
-            .post(json.encodeToString(DownloadRules.metadata(track)).toRequestBody("application/json".toMediaType()))
+            .post(payload.toString().toRequestBody("application/json".toMediaType()))
             .build()).execute().use { response ->
             if (response.code == 403) throw DownloadDisabledException()
             check(response.code != 404) { "服务器尚未更新下载功能，请先更新服务器" }

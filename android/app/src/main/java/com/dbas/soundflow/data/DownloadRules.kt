@@ -21,7 +21,8 @@ data class DownloadRecord(
     val managerId: Long = 0,
     val filename: String = "",
     val message: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val forceRefresh: Boolean = false
 )
 
 object DownloadRules {

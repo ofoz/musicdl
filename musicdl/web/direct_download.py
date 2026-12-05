@@ -1,5 +1,6 @@
 """安卓下载准备：只下发源站地址，不读取、转码或中转音频。"""
 import ipaddress
+import copy
 from urllib.parse import urlsplit
 
 from flask import Blueprint, jsonify, request
@@ -27,9 +28,9 @@ def create_direct_download_blueprint(config, registry, song_factory, resolve, no
         entry = registry.get(token) if token else None
         if not entry:
             name = str(data.get('song_name') or '').strip()[:500]
-            source = str(data.get('source') or '').strip()[:100]
-            if not name or not source:
-                return jsonify(error='缺少歌曲名或音源平台'), 400
+            source = str(data.get('source') or 'QQMusicClient').strip()[:100]
+            if not name:
+                return jsonify(error='缺少歌曲名'), 400
             # 本地收藏、平台镜像和同步歌单只有元数据，也可以单独解析；不加载封面或歌词。
             song = song_factory(source=source, song_name=name,
                                 singers=str(data.get('singers') or '')[:500],
@@ -37,6 +38,11 @@ def create_direct_download_blueprint(config, registry, song_factory, resolve, no
             song.identifier = str(data.get('identifier') or '')[:256]
             entry = {'song_info': song, 'source': source}
         song = entry['song_info']
+        if data.get('refresh') is True:
+            # 重试失效 CDN 链接时绕过缓存，不修改正在播放曲目的注册状态。
+            song = copy.copy(song)
+            song.download_url = ''
+            entry = dict(entry, song_info=song)
         try:
             url = normalize(resolve(song, entry) or '')
             parsed = urlsplit(url)
