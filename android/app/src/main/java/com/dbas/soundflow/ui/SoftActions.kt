@@ -95,6 +95,8 @@ fun SoftIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: 
 @Composable
 fun ThemeButton(vm: com.dbas.soundflow.AppViewModel) {
     var menu by remember { mutableStateOf(false) }
+    var displaySettings by remember { mutableStateOf(false) }
+    if (displaySettings) DisplaySettingsDialog(vm.displayMode, vm::chooseDisplayMode, { displaySettings = false })
     Box {
         SoftIconButton(onClick = { menu = true }, modifier = Modifier.size(40.dp), borderless = true) {
             Icon(if (MaterialTheme.colorScheme.background.luminance() < .5f) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
@@ -105,6 +107,9 @@ fun ThemeButton(vm: com.dbas.soundflow.AppViewModel) {
                 DropdownMenuItem(text = { Text(label + if (vm.theme == value) " ✓" else "") },
                     onClick = { vm.chooseTheme(value); menu = false })
             }
+            HorizontalDivider()
+            DropdownMenuItem(text = { Text("显示大小") },
+                onClick = { menu = false; displaySettings = true })
         }
     }
 }

@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.dbas.soundflow.data.DisplayMode
 
 val Brand = Color(0xFF829A87)
 val BrandDark = Color(0xFF526B5C)
@@ -113,7 +114,8 @@ internal fun PlayerSystemBars(immersive: Boolean) {
 }
 
 @Composable
-fun SoundFlowTheme(theme: String = "system", fullscreen: Boolean = false, content: @Composable () -> Unit) {
+fun SoundFlowTheme(theme: String = "system", fullscreen: Boolean = false,
+                   displayMode: DisplayMode = DisplayMode.AUTO, content: @Composable () -> Unit) {
     val dark = when (theme) { "dark" -> true; "light" -> false; else -> isSystemInDarkTheme() }
     val palette = remember(dark) { WebColors(dark) }
     val colors = remember(palette) { webColorScheme(palette) }
@@ -132,7 +134,9 @@ fun SoundFlowTheme(theme: String = "system", fullscreen: Boolean = false, conten
             }
         }
     }
-    CompositionLocalProvider(LocalWebColors provides palette, LocalContentColor provides palette.text) {
-        MaterialTheme(colorScheme = colors, content = content)
+    AdaptiveDisplay(displayMode) {
+        CompositionLocalProvider(LocalWebColors provides palette, LocalContentColor provides palette.text) {
+            MaterialTheme(colorScheme = colors, content = content)
+        }
     }
 }

@@ -137,6 +137,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val preferences = app.getSharedPreferences("soundflow_preferences", 0)
     var theme by mutableStateOf(preferences.getString("theme", "system") ?: "system")
         private set
+    var displayMode by mutableStateOf(DisplayMode.fromValue(preferences.getString("display_mode", "auto")))
+        private set
     var drawSound by mutableStateOf(preferences.getBoolean("draw_sound", true))
         private set
     var playlistSort by mutableStateOf(runCatching { PlaylistSort.valueOf(preferences.getString("sort", "DEFAULT")!!) }.getOrDefault(PlaylistSort.DEFAULT))
@@ -167,6 +169,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun chooseSpatialLyrics(value: Boolean) { spatialLyrics = value; preferences.edit().putBoolean("spatial_lyrics", value).apply() }
 
     fun chooseTheme(value: String) { theme = value; preferences.edit().putString("theme", value).apply() }
+    fun chooseDisplayMode(value: DisplayMode) { displayMode = value; preferences.edit().putString("display_mode", value.value).apply() }
     fun toggleDrawSound() { drawSound = !drawSound; preferences.edit().putBoolean("draw_sound", drawSound).apply() }
     fun setSort(value: PlaylistSort) { playlistSort = value; preferences.edit().putString("sort", value.name).apply() }
     fun loadSources() {

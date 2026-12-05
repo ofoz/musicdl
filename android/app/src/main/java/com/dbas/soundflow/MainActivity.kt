@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val vm: AppViewModel = viewModel()
-            SoundFlowTheme(vm.theme, fullscreen = vm.showFullPlayer) { SoundFlowApp(vm) }
+            SoundFlowTheme(vm.theme, fullscreen = vm.showFullPlayer, displayMode = vm.displayMode) { SoundFlowApp(vm) }
         }
     }
 }
