@@ -116,10 +116,16 @@ class PlayerAppearanceDeviceTest {
             val minimumHeight = with(compose.density) { 40.dp.toPx() }
             assertTrue("去掉圆球后进度条仍保留 40dp 触控高度：实际 "+ bounds.height +"，至少 "+ minimumHeight,
                 bounds.height >= minimumHeight - 1f)
-            progress.performTouchInput { click(Offset(width * .75f, height * .5f)) }
-            compose.runOnIdle { assertTrue("点击轨道必须能够定位", kotlin.math.abs(seek - 135000L) < 3000L) }
-            progress.performTouchInput { swipe(Offset(width * .25f, height * .5f), Offset(width * .65f, height * .5f), 250) }
-            compose.runOnIdle { assertTrue("拖动轨道必须能够定位", kotlin.math.abs(seek - 117000L) < 4000L) }
+            // Material Slider 的无障碍区域会横向扩展，手势坐标以可见轨道为准。
+            val trackBounds = compose.onNodeWithTag("player-progress-track", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val screen = compose.onNodeWithTag("screen")
+            val screenBounds = screen.fetchSemanticsNode().boundsInRoot
+            fun trackPoint(fraction: Float) = Offset(trackBounds.left - screenBounds.left + trackBounds.width * fraction,
+                trackBounds.center.y - screenBounds.top)
+            screen.performTouchInput { click(trackPoint(.75f)) }
+            compose.runOnIdle { assertTrue("点击轨道必须能够定位：实际 $seek，主题 $theme", kotlin.math.abs(seek - 135000L) < 3000L) }
+            screen.performTouchInput { swipe(trackPoint(.25f), trackPoint(.65f), 250) }
+            compose.runOnIdle { assertTrue("拖动轨道必须能够定位：实际 $seek，主题 $theme", kotlin.math.abs(seek - 117000L) < 4000L) }
         }
     }
 

@@ -282,7 +282,7 @@ private fun ProgressSlider(state: PlayerState, livePos: Long, onSeek: (Long) -> 
             // 不绘制圆球，透明占位保留完整的点按和拖动高度。
             thumb = { Spacer(Modifier.size(width = 0.dp, height = 40.dp)) },
             track = { slider ->
-                Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)).background(palette.border)) {
+                Box(Modifier.fillMaxWidth().height(5.dp).testTag("player-progress-track").clip(RoundedCornerShape(4.dp)).background(palette.border)) {
                     Box(Modifier.fillMaxWidth(slider.value).fillMaxHeight().background(palette.brandText))
                 }
             })
