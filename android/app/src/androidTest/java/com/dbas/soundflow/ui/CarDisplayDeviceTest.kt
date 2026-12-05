@@ -105,9 +105,13 @@ class CarDisplayDeviceTest {
                 val values = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                 action(values)
                 val layout = values.single()
-                if (layout.hasVisualOverflow) titleProblems +=
-                    "${vm.displayMode}/${vm.theme}: size=${layout.size}, paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height}, " +
-                    "width=${layout.didOverflowWidth}, height=${layout.didOverflowHeight}, constraints=${layout.layoutInput.constraints}"
+                // 单行不换行文本的段落可能保留父布局宽度，按实际字形边界检查裁切。
+                val clipped = layout.didOverflowHeight || layout.lineCount != 1 ||
+                    layout.isLineEllipsized(0) || layout.getLineEnd(0, visibleEnd = true) != layout.layoutInput.text.length ||
+                    layout.getLineLeft(0) < -.5f || layout.getLineRight(0) > layout.size.width + .5f
+                if (clipped) titleProblems +=
+                    "${vm.displayMode}/${vm.theme}: size=${layout.size}, line=${layout.getLineLeft(0)}..${layout.getLineRight(0)}, " +
+                    "height=${layout.didOverflowHeight}, end=${layout.getLineEnd(0, visibleEnd = true)}"
                 assertTrue("车机标题字号必须明显放大", with(layout.layoutInput.density) { layout.layoutInput.style.fontSize.toPx() } >= minimumPixels)
             }
         val title = compose.onNodeWithText("今天，听点什么").fetchSemanticsNode().boundsInRoot
@@ -171,6 +175,16 @@ class CarDisplayDeviceTest {
             }
             compose.onNodeWithContentDescription("下一首").performClick()
             compose.onNodeWithContentDescription("播放/暂停").performClick()
+            listOf("00:10", "03:00").forEach { time ->
+                compose.onNodeWithText(time).assertIsDisplayed()
+                    .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { action ->
+                        val values = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                        action(values)
+                        val layout = values.single()
+                        assertEquals("大字体下播放时间保持单行", 1, layout.lineCount)
+                        assertTrue("播放时间必须完整显示", layout.getLineRight(0) <= layout.size.width + .5f)
+                    }
+            }
             screenshot("player-car-font130-$theme")
         }
         assertEquals(2, next); assertEquals(2, toggled)
