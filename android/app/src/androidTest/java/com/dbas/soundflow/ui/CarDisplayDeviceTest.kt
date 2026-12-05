@@ -145,6 +145,7 @@ class CarDisplayDeviceTest {
         compose.onNodeWithTag("display-mode-car").assertIsSelected()
         compose.runOnIdle { assertEquals(DisplayMode.CAR, vm.displayMode) }
         assertEquals("car", application.getSharedPreferences("soundflow_preferences", 0).getString("display_mode", null))
+        compose.onNodeWithTag("display-mode-car").performScrollTo()
         assertTrue("设置弹窗的选项必须随页面放大",
             compose.onNodeWithTag("display-mode-car").fetchSemanticsNode().boundsInRoot.height >= 56f * effectiveDensity - 1f)
         screenshot("display-settings")
@@ -198,7 +199,8 @@ class CarDisplayDeviceTest {
                         action(values)
                         val layout = values.single()
                         assertEquals("大字体下播放时间保持单行", 1, layout.lineCount)
-                        assertTrue("播放时间必须完整显示", layout.getLineRight(0) <= layout.size.width + .5f)
+                        assertEquals("播放时间不可省略", time.length, layout.getLineEnd(0, visibleEnd = true))
+                        assertTrue("播放时间必须完整显示", layout.getLineRight(0) - layout.getLineLeft(0) <= layout.size.width + .5f)
                     }
             }
             screenshot("player-car-font130-$theme")
