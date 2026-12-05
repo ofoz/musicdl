@@ -55,7 +55,10 @@ internal fun DisplaySettingsDialog(mode: DisplayMode, onSelect: (DisplayMode) ->
         titleContentColor = palette.text, textContentColor = palette.muted,
         title = { Text("显示大小") },
         text = {
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+            // 大屏提示框已提供正文滚动，避免嵌套滚动导致横屏底部选项被截断。
+            val contentModifier = if (scale == 1f)
+                Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()) else Modifier
+            Column(contentModifier,
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("同时调整文字、按钮和触控区域，设置自动保存。")
                 Text("当前缩放：${(scale * 100).roundToInt()}%", color = palette.brandText)

@@ -146,9 +146,10 @@ class CarDisplayDeviceTest {
         compose.runOnIdle { assertEquals(DisplayMode.CAR, vm.displayMode) }
         assertEquals("car", application.getSharedPreferences("soundflow_preferences", 0).getString("display_mode", null))
         compose.onNodeWithTag("display-mode-car").performScrollTo()
-        assertTrue("设置弹窗的选项必须随页面放大",
-            compose.onNodeWithTag("display-mode-car").fetchSemanticsNode().boundsInRoot.height >= 56f * effectiveDensity - 1f)
         screenshot("display-settings")
+        val optionHeight = compose.onNodeWithTag("display-mode-car").fetchSemanticsNode().boundsInRoot.height
+        assertTrue("设置弹窗的选项必须完整放大：实际 $optionHeight，至少 ${56f * effectiveDensity}",
+            optionHeight >= 56f * effectiveDensity - 1f)
         compose.onNodeWithText("完成").performClick()
         for (theme in listOf("light", "dark")) {
             compose.runOnIdle { vm.chooseTheme(theme) }
