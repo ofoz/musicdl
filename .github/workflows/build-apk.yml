@@ -106,8 +106,8 @@ jobs:
           api-level: ${{ matrix.api-level }}
           arch: x86_64
           profile: pixel_2
-          # 车机尺寸切换时避开无头模拟器的 Vulkan 色缓冲崩溃。
-          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
+          # 使用 ANGLE 软件后端，避开无头模拟器整屏截图时的图形进程退出。
+          emulator-options: -no-window -gpu swangle -no-snapshot -noaudio -no-boot-anim -no-metrics -feature -Vulkan
           disable-animations: false
           script: bash android/ci-device-tests.sh
       - name: Upload native verification
