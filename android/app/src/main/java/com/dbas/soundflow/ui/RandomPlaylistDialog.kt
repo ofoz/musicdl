@@ -43,6 +43,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.dbas.soundflow.AppViewModel
 import com.dbas.soundflow.data.Api
+import com.dbas.soundflow.data.Playlist
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 
@@ -68,7 +69,7 @@ fun RandomPlaylistDialog(vm: AppViewModel) {
         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
             RandomPlaylistPanel(state, vm.drawSound, tick, vm::selectDrawSource,
                 vm::toggleDrawSound, vm::closeDraw, vm::startDraw,
-                onDownload = if (vm.allowDownloads) { playlist -> vm.closeDraw(); vm.requestPlaylistDownload(playlist) } else null)
+                onDownload = if (vm.allowDownloads) { playlist: Playlist -> vm.closeDraw(); vm.requestPlaylistDownload(playlist) } else null)
         }
     }
 }

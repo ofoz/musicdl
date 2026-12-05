@@ -86,8 +86,21 @@ object DownloadRules {
         require(ext in extensions)
         fun clean(value: String) = value.map { if (it in "\\/:*?\"<>|" || it.isISOControl()) '_' else it }
             .joinToString("").trim().trim('.')
-        val title = clean(track.songName).ifBlank { "未知曲目" }.take(48)
-        val singer = clean(track.singers).take(32)
+        fun limit(value: String, bytes: Int): String {
+            val result = StringBuilder()
+            var used = 0
+            var offset = 0
+            while (offset < value.length) {
+                val point = value.codePointAt(offset)
+                val chars = String(Character.toChars(point))
+                val count = chars.toByteArray(Charsets.UTF_8).size
+                if (used + count > bytes) break
+                result.append(chars); used += count; offset += Character.charCount(point)
+            }
+            return result.toString()
+        }
+        val title = limit(clean(track.songName).ifBlank { "未知曲目" }, 120)
+        val singer = limit(clean(track.singers), 80)
         return listOf(title, singer).filter { it.isNotBlank() }.joinToString(" - ") + "_$suffix.$ext"
     }
 }

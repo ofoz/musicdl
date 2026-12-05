@@ -42,5 +42,8 @@ class DownloadRulesTest {
         assertFalse(filename.contains('/'))
         assertFalse(filename.contains(':'))
         assertFalse(filename.contains('\n'))
+        val longName = DownloadRules.filename(Track(songName = "中文😀".repeat(100), singers = "演唱者😀".repeat(100)), "flac", "abcdef_1765023456789")
+        assertTrue(longName.toByteArray(Charsets.UTF_8).size <= 255)
+        assertTrue(longName.endsWith(".flac"))
     }
 }
