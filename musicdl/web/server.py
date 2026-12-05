@@ -22,12 +22,13 @@ import concurrent.futures
 import socket
 import subprocess
 from pathlib import Path
-from flask import Flask, request, Response, jsonify, send_from_directory, stream_with_context, redirect
+from flask import Flask, request, Response, jsonify, send_from_directory, stream_with_context, redirect, render_template
 
 from .sync import create_sync_blueprint
 from .charts import create_charts_blueprint, track_metadata
 from .discovery import create_discovery_blueprint
 from .accounts import create_accounts_blueprint
+from .runtime_config import RuntimeConfig
 
 from musicdl import musicdl
 from musicdl.modules.sources import MusicClientBuilder, BuildMusicClient
@@ -84,8 +85,8 @@ DIRECT_URL_TTL = int(os.environ.get('MUSICDL_DIRECT_URL_TTL', '900'))
 # 关闭时 /api/stream 只放行「302 直达 CDN」的纯播放请求——那条路径服务端只回一个跳转头，
 # 不消耗任何带宽；而 download=1 / embed_lyric=1 / 指定转码格式 这三种组合都会让服务端
 # 逐字节中转甚至整首进内存转码，等于把自己当成免费下载器，一律 403 拦掉。
-# 重新开放：启动时加 MUSICDL_ALLOW_DOWNLOAD=1（同时把 app.js 的 DOWNLOAD_ENABLED 改回 true）。
-ALLOW_DOWNLOAD = os.environ.get('MUSICDL_ALLOW_DOWNLOAD', '0').strip().lower() in {'1', 'true', 'yes', 'on'}
+# 修改 config/runtime.json 的 allow_download 即时生效，网页和接口共用同一配置。
+RUNTIME_CONFIG = RuntimeConfig()
 
 # 内置默认封面（取不到封面时兜底展示，深/浅色主题下均可见）
 DEFAULT_COVER_SVG = (
@@ -485,7 +486,9 @@ def search_stream(keyword, sources):
 
 
 # Flask App
-app = Flask(__name__, static_folder=None)
+app = Flask(__name__, static_folder=None, template_folder=STATIC_DIR)
+# 保留静态目录挂载后的热更新行为，首页模板更新后也能直接刷新生效。
+app.config['TEMPLATES_AUTO_RELOAD'] = True
 
 
 def chart_track_to_payload(track, source):
@@ -503,11 +506,20 @@ app.register_blueprint(create_accounts_blueprint())
 
 @app.route('/')
 def index():
-    return send_from_directory(STATIC_DIR, 'index.html')
+    # 随页面下发实际下载权限，避免额外配置请求和浏览器缓存保留旧开关。
+    return render_template('index.html', allow_download=RUNTIME_CONFIG.downloads_enabled()), {'Cache-Control': 'no-store'}
+
+
+@app.route('/api/config')
+def api_config():
+    # 仅公开前端需要的功能开关，不返回服务器路径或其他运行配置。
+    return jsonify({'allow_download': RUNTIME_CONFIG.downloads_enabled()}), {'Cache-Control': 'no-store'}
 
 
 @app.route('/static/<path:filename>')
 def static_files(filename):
+    if filename == 'index.html':
+        return index()
     return send_from_directory(STATIC_DIR, filename)
 
 
@@ -1480,7 +1492,7 @@ def api_stream(token):
     target_format = (request.args.get('format') or 'original').lower().strip().lstrip('.')
 
     # 放在解析直链之前拦：既省掉一次无谓的外网请求，也避免被当成免费转码服务刷
-    if not ALLOW_DOWNLOAD and (is_download or embed_lyric or target_format not in {'', 'original'}):
+    if (is_download or embed_lyric or target_format not in {'', 'original'}) and not RUNTIME_CONFIG.downloads_enabled():
         return jsonify({
             'error': '本站已关闭下载，仅支持在线收听',
             'code': 'download_disabled',
@@ -2150,7 +2162,7 @@ app.register_blueprint(create_sync_blueprint(resolve_sync_endpoint))
 
 @app.route('/api/download/local', methods=['POST'])
 def api_download_local():
-    if not ALLOW_DOWNLOAD:
+    if not RUNTIME_CONFIG.downloads_enabled():
         # 这个接口会让后端把整首歌拉下来写进服务器磁盘，带宽与 IO 都是本站出的
         return jsonify({'error': '本站已关闭下载，仅支持在线收听', 'code': 'download_disabled'}), 403
 

@@ -18,3 +18,4 @@ docker-compose.yml
 node_modules/
 .account-state/
 .venv-linux/
+config/runtime.json

@@ -31,10 +31,8 @@ const FORMAT_LABELS = {
   'm4a': 'M4A'
 };
 
-// 全局下载开关：本站歌曲暂停提供下载，置 false 时隐藏所有下载入口
-// （列表行内下载、歌单解析列表下载、顶部「格式」设置、下载格式弹窗均不可达）
-// 恢复下载：把下面一行改为 true 即可，顶部「格式」按钮会自动解除 hidden
-const DOWNLOAD_ENABLED = false;
+// 首屏使用服务端配置，已打开的页面定期同步；缺少配置时默认关闭。
+let DOWNLOAD_ENABLED = document.documentElement.dataset.downloadEnabled === 'true';
 
 // 安全网络 JSON 解析器：捕获 502/504 等 HTML 异常页面，消除 Unexpected token '<' 报错
 async function safeFetchJson(url, options = {}) {
@@ -337,6 +335,13 @@ const favNewCancelBtn = document.getElementById('favNewCancelBtn');
 // 1. Initial Load & Sources Setup
 async function init() {
   updateFormatBadge();
+  refreshDownloadConfig();
+  setInterval(() => {
+    if (!document.hidden) refreshDownloadConfig();
+  }, 5000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshDownloadConfig();
+  });
   updateMyPlaylistsBadge();
   checkUrlSyncOnStartup();
   loadCharts();
@@ -605,11 +610,60 @@ function updateFormatBadge() {
   }
 }
 
-// 顶部「格式」入口：HTML 里默认 hidden（避免加载前闪一下），下载开启时才显示
-if (DOWNLOAD_ENABLED) {
-  formatPrefBadge.classList.remove('hidden');
-  formatPrefBadge.classList.add('flex');
+// 下载入口跟随运行配置更新，不替换播放状态或重载音频。
+let downloadConfigLoading = false;
+
+function updatePlayerDownloadButtons() {
+  const track = state.currentTrack;
+  const hidden = !DOWNLOAD_ENABLED || !track || Boolean(track.from_playlist || state.tracksSource === 'playlist');
+  [downloadDirectBtn, fsDownloadBtn].forEach(button => {
+    if (button) button.classList.toggle('hidden', hidden);
+  });
 }
+
+function applyDownloadConfig(enabled) {
+  enabled = enabled === true;
+  const changed = DOWNLOAD_ENABLED !== enabled;
+  DOWNLOAD_ENABLED = enabled;
+  document.documentElement.dataset.downloadEnabled = String(enabled);
+  formatPrefBadge.classList.toggle('hidden', !enabled);
+  formatPrefBadge.classList.toggle('flex', enabled);
+  const header = document.getElementById('downloadActionsHeader');
+  if (header) {
+    ['w-28', 'sm:w-36'].forEach(name => header.classList.toggle(name, enabled));
+    ['w-20', 'sm:w-24'].forEach(name => header.classList.toggle(name, !enabled));
+  }
+  updatePlayerDownloadButtons();
+  if (!enabled) closeFormatModal();
+  if (!changed) return;
+  if (state.tracks.length) {
+    const playingRows = Array.from(resultsTableBody.querySelectorAll('.track-row.playing'), row => row.dataset.index);
+    resultsTableBody.replaceChildren();
+    state.tracks.forEach((track, index) => appendTrackRow(track, index));
+    playingRows.forEach(index => resultsTableBody.querySelector(`.track-row[data-index="${index}"]`)?.classList.add('playing'));
+  }
+  if (state.playlistTracks.length) renderPlaylistTable();
+}
+
+async function refreshDownloadConfig() {
+  if (downloadConfigLoading) return;
+  downloadConfigLoading = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const response = await fetch('/api/config', { cache: 'no-store', signal: controller.signal });
+    if (!response.ok) throw new Error('下载配置暂不可用');
+    const config = await response.json();
+    applyDownloadConfig(config.allow_download);
+  } catch (_) {
+    applyDownloadConfig(false);
+  } finally {
+    clearTimeout(timeout);
+    downloadConfigLoading = false;
+  }
+}
+
+applyDownloadConfig(DOWNLOAD_ENABLED);
 
 formatPrefBadge.onclick = () => {
   if (!DOWNLOAD_ENABLED) return;
@@ -626,6 +680,7 @@ resetFormatBtn.onclick = (e) => {
 };
 
 function openFormatModal(track, forSettingsOnly = false) {
+  if (!DOWNLOAD_ENABLED) return;
   state.pendingTrack = track;
   state.isSettingsMode = forSettingsOnly;
 
@@ -786,7 +841,7 @@ function triggerDirectDownload(url, filename = '') {
 
 // 客户端内存 Blob 歌词导出器 (带 UTF-8 BOM，使用 application/octet-stream 规避手机系统强加 .txt 后缀)
 async function downloadLrcFile(track) {
-  if (!track || !track.has_lyric) return false;
+  if (!DOWNLOAD_ENABLED || !track || !track.has_lyric) return false;
   try {
     // 优先读取 track 对象中已有的歌词文本，避免二次网络请求导致手势状态失效
     let lyric = (track.lyric || '').trim();
@@ -802,7 +857,7 @@ async function downloadLrcFile(track) {
         if (lyric) track.lyric = lyric;
       }
     }
-    if (!lyric) return false;
+    if (!DOWNLOAD_ENABLED || !lyric) return false;
 
     // 添加 UTF-8 BOM (\ufeff)，防止 Windows 记事本和车载系统乱码；
     // 强制使用 application/octet-stream，防止 iOS/Android 系统判定为纯文本并强制追加 .txt 后缀
@@ -830,7 +885,7 @@ async function downloadLrcFile(track) {
 }
 
 function executeDownload(track, format, includeLrc = true, embedLyric = true) {
-  if (!track) return;
+  if (!DOWNLOAD_ENABLED || !track) return;
   const hasLyric = Boolean(track.has_lyric);
   const willEmbed = embedLyric && hasLyric;
   const willDownloadLrc = includeLrc && hasLyric;
@@ -2204,22 +2259,7 @@ function playTrack(index, autoOpenPlayer = true) {
   const qualityDesc = track.lossless ? '无损原声' : (track.quality_type === 'hq' ? '超高品质' : '标准品质');
   fsExtBadge.innerText = `${cleanExtName} · ${qualityDesc}`;
 
-  // 控制底部与全屏播放器下载按钮显隐：歌单曲目隐藏，搜索曲目显示
-  const isFromPlaylist = Boolean(track.from_playlist || state.tracksSource === 'playlist');
-  if (downloadDirectBtn) {
-    if (isFromPlaylist) {
-      downloadDirectBtn.classList.add('hidden');
-    } else {
-      downloadDirectBtn.classList.remove('hidden');
-    }
-  }
-  if (fsDownloadBtn) {
-    if (isFromPlaylist) {
-      fsDownloadBtn.classList.add('hidden');
-    } else {
-      fsDownloadBtn.classList.remove('hidden');
-    }
-  }
+  updatePlayerDownloadButtons();
 
   // 4. Set audio stream and start playing
   state.predictedNextIndex = -1;

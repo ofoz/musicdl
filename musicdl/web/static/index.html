@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-download-enabled="{{ 'true' if allow_download else 'false' }}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -71,12 +71,12 @@
           <span id="myPlaylistsCountBadge" class="soft-action__badge hidden text-[10px] sm:text-xs px-1.5 py-0.5 rounded-full font-mono font-bold">0</span>
         </button>
 
-        <!-- 下载格式 (默认 hidden：本站暂停下载；app.js 中 DOWNLOAD_ENABLED 为 true 时才显示) -->
-        <div id="formatPrefBadge" class="hidden items-center gap-1.5 h-8 text-xs sm:text-sm bg-white border border-slate-200/90 px-2.5 sm:px-3 rounded-lg cursor-pointer hover:border-emerald-300 shadow-sm transition shrink-0 select-none" title="设置下载格式与歌词偏好">
-          <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <!-- 下载格式默认隐藏，跟随服务器运行配置自动更新。 -->
+        <div id="formatPrefBadge" class="soft-action hidden items-center shrink-0 select-none" title="设置下载格式与歌词偏好">
+          <svg class="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
           </svg>
-          <span class="hidden sm:inline font-medium text-slate-700 whitespace-nowrap text-xs sm:text-sm">格式</span>
+          <span class="hidden sm:inline whitespace-nowrap">格式</span>
           <span id="formatDotBadge" class="hidden w-2 h-2 rounded-full bg-emerald-500 shrink-0 shadow-sm" title="已设置默认格式"></span>
           <span id="currentFormatLabel" class="hidden font-mono font-bold text-emerald-600"></span>
           <button id="resetFormatBtn" class="soft-action hidden ml-0.5 shrink-0 soft-action--icon" title="重置偏好记忆">✕</button>
@@ -193,7 +193,7 @@
                 <th class="py-3 px-4 hidden md:table-cell w-3/12 sm:w-2/12 whitespace-nowrap font-medium">专辑</th>
                 <th class="py-3 px-4 hidden sm:table-cell w-24 sm:w-28 whitespace-nowrap font-medium">平台来源</th>
                 <th class="py-3 px-4 hidden lg:table-cell w-32 sm:w-36 whitespace-nowrap font-medium">品质 / 歌词</th>
-                <th class="py-3 px-2 sm:px-4 text-center w-20 sm:w-24 whitespace-nowrap font-medium">操作</th>
+                <th id="downloadActionsHeader" class="py-3 px-2 sm:px-4 text-center {{ 'w-28 sm:w-36' if allow_download else 'w-20 sm:w-24' }} whitespace-nowrap font-medium">操作</th>
               </tr>
             </thead>
             <tbody id="resultsTableBody" class="divide-y divide-slate-100">
@@ -384,9 +384,9 @@
 
   <!-- 下载格式选择模态框 (白瓷小清新) -->
   <div id="downloadModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white border border-slate-200/90 w-full max-w-md rounded-2xl p-6 shadow-2xl space-y-4 text-slate-800">
+    <div class="bg-white border border-slate-200/90 w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl p-6 shadow-2xl space-y-4 text-slate-800">
       <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div>
+        <div class="min-w-0 flex-1">
           <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
             <svg class="w-5 h-5 text-emerald-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
@@ -1057,7 +1057,7 @@
   <audio id="audioElement" preload="none"></audio>
   <script src="/static/libs/qrcode.min.js"></script>
   <script src="/static/libs/jsQR.min.js"></script>
-  <script src="/static/app.js?v=20261204_sync_countdown"></script>
+  <script src="/static/app.js?v=20261205_runtime_download"></script>
   <script src="/static/random-playlist.js?v=20261204_theme2"></script>
   <script src="/static/account-handoff.js?v=20261202_qishui6"></script>
   <script src="/static/accounts.js?v=20261204_session1"></script>

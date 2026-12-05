@@ -25,8 +25,11 @@ services:
       - ./musicdl/web/static:/app/musicdl/web/static:ro
       # 平台凭据、会话与同步快照；必须与公开下载目录分离，并一起备份密钥。
       - ./.account-state:/app/account-state
+      # 挂载整个目录，兼容编辑器原子替换文件；保存配置后无需重启。
+      - ./config:/app/config:ro
     environment:
       - TZ=Asia/Shanghai
+      - MUSICDL_RUNTIME_CONFIG=/app/config/runtime.json
       - SOUNDFLOW_ACCOUNT_STATE=/app/account-state
       - SOUNDFLOW_PUBLIC_ORIGIN=https://music.dbas.fun
     logging:

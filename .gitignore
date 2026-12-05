@@ -110,3 +110,6 @@ musicdl_web_downloads/
 node_modules/
 .account-state/
 .venv-linux/
+
+# 服务器运行配置保持独立，更新代码时不覆盖
+/config/runtime.json

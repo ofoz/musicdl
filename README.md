@@ -205,9 +205,35 @@ Python、依赖或协议代码更新后需要重建容器。静态文件已挂�
 | `SOUNDFLOW_NODE` | 指定 Node 24 的可执行文件路径 |
 | `SOUNDFLOW_CHART_PLATFORMS` | 默认 `qq,netease`；可添加 `kugou`，详见[榜单说明](docs/charts.md) |
 | `MUSICDL_DIRECT_URL_TTL` | 直链过期判定时间，默认 900 秒 |
-| `MUSICDL_ALLOW_DOWNLOAD` | 默认关闭；设置 `1` 才允许服务端下载接口 |
+| `config/runtime.json` | 下载运行配置文件，`allow_download` 默认 `false`；保存后生效，无需重启 |
+| `MUSICDL_RUNTIME_CONFIG` | 可选：自定义运行配置路径；默认仓库下的 `config/runtime.json`，Compose 中为 `/app/config/runtime.json` |
 
-如果需要恢复网页下载入口，还需将 [app.js](musicdl/web/static/app.js) 中的 `DOWNLOAD_ENABLED` 改为 `true`。只改服务端环境变量不会显示前端下载按钮。
+### 下载开关：修改配置文件，无需重启
+
+首次部署本功能时，在仓库根目录创建独立配置，再正常启动或更新服务：
+
+```bash
+if [ ! -e config/runtime.json ]; then
+  cp config/runtime.example.json config/runtime.json
+fi
+docker compose up -d --build musicdl
+```
+
+以后只需编辑服务器仓库中的 `config/runtime.json`。开启下载：
+
+```json
+{
+  "allow_download": true
+}
+```
+
+改为 `false` 即关闭。后端在下一次请求时读取最新配置，已打开的网页约 5 秒内自动更新下载入口，后台标签页切回时立即检查；无需重启服务、重建容器或刷新网页。关闭后会关闭尚未确认的下载弹窗，不重置正在播放的歌曲；已开始的下载不强制中断。
+
+只接受 JSON 布尔值 `true` / `false`。文件缺失、不可读或格式错误时默认关闭，修复文件后自动恢复。旧的 `MUSICDL_ALLOW_DOWNLOAD` 环境变量不再控制下载，以该文件为准。
+
+Compose 挂载整个 `config/` 目录，兼容编辑器通过替换文件保存。实际 `config/runtime.json` 不提交 Git、不打进镜像，后续更新代码不会覆盖服务器设置；仓库只提供默认关闭的 `config/runtime.example.json`。直接用 Python 启动也读取同一文件，只有自定义文件路径时才需在启动前设置 `MUSICDL_RUNTIME_CONFIG`。
+
+保留歌单载入曲目仅支持在线收听的限制；Android 原生端保持现有在线收听范围，不新增下载入口。
 
 ## 歌单、账号与备份
 
