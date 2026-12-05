@@ -279,7 +279,8 @@ private fun ProgressSlider(state: PlayerState, livePos: Long, onSeek: (Long) -> 
             onValueChangeFinished = { if (dragging >= 0 && duration > 0) onSeek(dragging); dragging = -1 },
             enabled = duration > 0,
             modifier = Modifier.weight(1f).height(40.dp).semantics { contentDescription = "播放进度" },
-            thumb = {},
+            // 不绘制圆球，透明占位保留完整的点按和拖动高度。
+            thumb = { Spacer(Modifier.size(width = 0.dp, height = 40.dp)) },
             track = { slider ->
                 Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)).background(palette.border)) {
                     Box(Modifier.fillMaxWidth(slider.value).fillMaxHeight().background(palette.brandText))

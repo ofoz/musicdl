@@ -113,8 +113,9 @@ class PlayerAppearanceDeviceTest {
             }
             val progress = compose.onNodeWithContentDescription("播放进度").assertIsDisplayed()
             val bounds = progress.fetchSemanticsNode().boundsInRoot
-            assertTrue("去掉圆球后进度条仍保留至少 40dp 触控高度",
-                with(compose.density) { bounds.height.toDp() } >= 40.dp)
+            val minimumHeight = with(compose.density) { 40.dp.toPx() }
+            assertTrue("去掉圆球后进度条仍保留 40dp 触控高度：实际 "+ bounds.height +"，至少 "+ minimumHeight,
+                bounds.height >= minimumHeight - 1f)
             progress.performTouchInput { click(Offset(width * .75f, height * .5f)) }
             compose.runOnIdle { assertTrue("点击轨道必须能够定位", kotlin.math.abs(seek - 135000L) < 3000L) }
             progress.performTouchInput { swipe(Offset(width * .25f, height * .5f), Offset(width * .65f, height * .5f), 250) }
