@@ -62,7 +62,17 @@ class RandomPlaylistDesignDeviceTest {
                 val values = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                 action(values)
                 val layout = values.single()
-                assertFalse("文字不可裁切：$text", layout.hasVisualOverflow)
+                val details = "$text: size=" + layout.size + ", lines=" + layout.lineCount
+                // 单行段落的保留测量宽度不代表字形被裁切，按每行实际绘制边界检查。
+                assertFalse("文字高度不可裁切：$details", layout.didOverflowHeight)
+                for (line in 0 until layout.lineCount) {
+                    assertFalse("文字不可省略：$details", layout.isLineEllipsized(line))
+                    assertTrue("文字左侧不可裁切：$details", layout.getLineLeft(line) >= -1f)
+                    assertTrue("文字右侧不可裁切：$details, right=" + layout.getLineRight(line),
+                        layout.getLineRight(line) <= layout.size.width + 1f)
+                }
+                assertEquals("文字必须完整显示：$details", text.length,
+                    layout.getLineEnd(layout.lineCount - 1, visibleEnd = true))
             }
     }
 
@@ -71,8 +81,8 @@ class RandomPlaylistDesignDeviceTest {
         for (largeFont in listOf(false, true)) for (night in listOf(false, true)) {
             compose.runOnIdle { dark = night; fontScale = if (largeFont) 1.3f else 1f; draw = AppViewModel.DrawState(open = true) }
             compose.onNodeWithText("下一首，交给一点运气").performScrollTo()
-            assertTextFits("下一首，交给一点运气")
             screenshot("draw-320-" + (if (night) "dark" else "light") + (if (largeFont) "-font130" else ""))
+            assertTextFits("下一首，交给一点运气")
             compose.onNodeWithTag("draw-source-local").performScrollTo().assertIsSelected()
             assertTextFits("从已收藏的歌单里抽取")
             compose.onNodeWithTag("draw-source-network").performScrollTo().performClick().assertIsSelected()
@@ -96,6 +106,7 @@ class RandomPlaylistDesignDeviceTest {
         render()
         for (night in listOf(false, true)) {
             compose.runOnIdle { dark = night }
+            screenshot("draw-short-font160-" + if (night) "dark" else "light")
             compose.onNodeWithText("取消").assertIsDisplayed()
             compose.onNodeWithTag("draw-start").assertIsDisplayed()
             assertTextFits("开始抽取")
