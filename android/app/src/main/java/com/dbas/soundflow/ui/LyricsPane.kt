@@ -34,7 +34,7 @@ import kotlin.random.Random
 
 /** Web 同款三档歌词；手动浏览暂停跟随，点击歌词可定位。 */
 @Composable
-fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onRetry: () -> Unit, onSeek: (Long) -> Unit, spatial: Boolean = false) {
+fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onSeek: (Long) -> Unit, spatial: Boolean = false) {
     val document = state.document
     val palette = LocalWebColors.current
     if (document == null || document.lines.isEmpty()) {
@@ -46,8 +46,6 @@ fun LyricsPane(state: AppViewModel.LyricState, positionMs: Long, onRetry: () -> 
                 Text("正在加载歌词…", fontSize = 12.sp, color = palette.muted)
             } else {
                 Text(state.error ?: "纯音乐或暂无歌词", textAlign = TextAlign.Center, fontSize = 12.sp, color = palette.muted)
-                Spacer(Modifier.height(8.dp))
-                SoftButton(onClick = onRetry) { Text("重新加载歌词") }
             }
         }
         return

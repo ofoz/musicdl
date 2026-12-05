@@ -177,18 +177,18 @@ internal fun PlayerContent(
                 val availableWidth = maxWidth
                 val availableHeight = maxHeight
                 if (dark) {
-                    LyricsPane(lyrics, position, onRetryLyrics, onSeek, spatial = spatial)
+                    LyricsPane(lyrics, position, onSeek, spatial = spatial)
                 } else if (availableWidth >= 600.dp || availableWidth > availableHeight * 1.35f) {
                     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         CoverCard(track, state.isPlaying, Modifier.weight(.43f), minOf(availableHeight - 60.dp, availableWidth * .36f).coerceAtLeast(80.dp))
-                        Box(Modifier.weight(.57f).fillMaxHeight()) { LyricsPane(lyrics, position, onRetryLyrics, onSeek) }
+                        Box(Modifier.weight(.57f).fillMaxHeight()) { LyricsPane(lyrics, position, onSeek) }
                     }
                 } else {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         CoverCard(track, state.isPlaying, Modifier.fillMaxWidth(), minOf(240.dp, availableWidth * .60f, availableHeight * .43f))
-                        Box(Modifier.weight(1f).fillMaxWidth()) { LyricsPane(lyrics, position, onRetryLyrics, onSeek) }
+                        Box(Modifier.weight(1f).fillMaxWidth()) { LyricsPane(lyrics, position, onSeek) }
                     }
                 }
             }
@@ -279,7 +279,7 @@ private fun ProgressSlider(state: PlayerState, livePos: Long, onSeek: (Long) -> 
             onValueChangeFinished = { if (dragging >= 0 && duration > 0) onSeek(dragging); dragging = -1 },
             enabled = duration > 0,
             modifier = Modifier.weight(1f).height(40.dp).semantics { contentDescription = "播放进度" },
-            thumb = { Box(Modifier.size(12.dp).clip(RoundedCornerShape(6.dp)).background(palette.brandText)) },
+            thumb = {},
             track = { slider ->
                 Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(4.dp)).background(palette.border)) {
                     Box(Modifier.fillMaxWidth(slider.value).fillMaxHeight().background(palette.brandText))

@@ -12,6 +12,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -44,8 +45,9 @@ class PlayerAppearanceDeviceTest {
     private var spatial by mutableStateOf(true)
     private var playerState by mutableStateOf(PlayerState(currentTrack = track, durationMs = 180000, queueSize = 6))
 
-    @Composable private fun Player(onClose: () -> Unit = {}, theme: @Composable () -> Unit = {}) {
-        PlayerContent(playerState, lyrics, 25000, spatial, { spatial = it }, onClose,
+    @Composable private fun Player(onClose: () -> Unit = {}, theme: @Composable () -> Unit = {},
+                                   lyricState: AppViewModel.LyricState = lyrics) {
+        PlayerContent(playerState, lyricState, 25000, spatial, { spatial = it }, onClose,
             { previous++ }, { toggled++ }, { next++ }, {}, {}, {}, { seek = it }, {}, {}, theme, { Text("收藏") })
     }
     private fun screenshot(name: String) {
@@ -87,6 +89,37 @@ class PlayerAppearanceDeviceTest {
         compose.onNodeWithTag("player-lyrics").assertIsDisplayed()
         screenshot("player-320-dark-2d")
         compose.onAllNodesWithText("沿着晚风，听见下一站的风景", useUnmergedTree = true).assertCountEquals(2)
+    }
+
+    @Test fun missingAndFailedLyricsHideReloadAndKeepProgressTouchable() {
+        var dark by mutableStateOf(false)
+        var lyricState by mutableStateOf(AppViewModel.LyricState())
+        compose.setContent { SoundFlowTheme(if (dark) "dark" else "light", fullscreen = true) {
+            Box(Modifier.width(320.dp).fillMaxHeight().testTag("screen")) { Player(lyricState = lyricState) }
+        } }
+        for (theme in listOf(false, true)) {
+            compose.runOnIdle { dark = theme; lyricState = AppViewModel.LyricState(loading = true) }
+            compose.onNodeWithText("正在加载歌词…").assertIsDisplayed()
+            val emptyStates = listOf(
+                "missing" to AppViewModel.LyricState(),
+                "empty" to AppViewModel.LyricState(document = Lyrics(emptyList(), timed = false)),
+                "failed" to AppViewModel.LyricState(error = "歌词加载失败，请稍后再试")
+            )
+            for ((name, state) in emptyStates) {
+                compose.runOnIdle { lyricState = state }
+                compose.onNodeWithText(state.error ?: "纯音乐或暂无歌词").assertIsDisplayed()
+                compose.onAllNodes(hasText("重新加载", substring = true)).assertCountEquals(0)
+                if (name != "empty") screenshot("player-320-$name-lyrics-${if (theme) "dark" else "light"}")
+            }
+            val progress = compose.onNodeWithContentDescription("播放进度").assertIsDisplayed()
+            val bounds = progress.fetchSemanticsNode().boundsInRoot
+            assertTrue("去掉圆球后进度条仍保留至少 40dp 触控高度",
+                with(compose.density) { bounds.height.toDp() } >= 40.dp)
+            progress.performTouchInput { click(Offset(width * .75f, height * .5f)) }
+            compose.runOnIdle { assertTrue("点击轨道必须能够定位", kotlin.math.abs(seek - 135000L) < 3000L) }
+            progress.performTouchInput { swipe(Offset(width * .25f, height * .5f), Offset(width * .65f, height * .5f), 250) }
+            compose.runOnIdle { assertTrue("拖动轨道必须能够定位", kotlin.math.abs(seek - 117000L) < 4000L) }
+        }
     }
 
     @Test fun darkPlayerHidesSystemBarsAndRestoresThemOnThemeChangeAndClose() {

@@ -29,6 +29,15 @@ class TonalHomeDeviceTest {
         val directory = File(context.filesDir, "parity-screenshots").apply { mkdirs() }
         File(directory, "$name.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
+    private fun assertActionsRightAligned() {
+        val summary = compose.onNodeWithTag("chart-summary").fetchSemanticsNode().boundsInRoot
+        val actions = compose.onNodeWithTag("chart-actions").fetchSemanticsNode().boundsInRoot
+        val refresh = compose.onNodeWithContentDescription("刷新榜单").fetchSemanticsNode().boundsInRoot
+        val play = compose.onNodeWithText("播放全部").fetchSemanticsNode().boundsInRoot
+        assertEquals("榜单操作组必须贴齐内容右侧", summary.right, actions.right, 1f)
+        assertTrue("刷新应紧邻播放全部左侧", refresh.right <= play.left + 1f)
+        assertTrue("刷新与播放全部保持同排", kotlin.math.abs(refresh.center.y - play.center.y) < 2f)
+    }
 
     @Test fun populatedHomeShowsFiveSongsAndKeepsChartOptionsOnOneRow() {
         val charts = listOf("热歌榜", "飙升榜", "新歌榜", "流行指数榜").mapIndexed { index, title ->
@@ -40,13 +49,14 @@ class TonalHomeDeviceTest {
         var dark by mutableStateOf(false)
         var current by mutableStateOf(charts.first())
         var played = -1
+        var refreshed = 0
         var source = ""
         compose.setContent { SoundFlowTheme(if (dark) "dark" else "light") {
             Surface(color = LocalWebColors.current.page) {
                 Box(Modifier.width(320.dp).height(540.dp).testTag("screen")) {
                     ChartsContent(charts, "qq", AppViewModel.ChartState(current,
                         ChartDetail(id = current.id, tracks = tracks), loading = false),
-                        {}, { source = it }, { current = it }, {}, { played = it }, { SoftButton({}) { Text("收藏") } })
+                        {}, { source = it }, { current = it }, { refreshed++ }, { played = it }, { SoftButton({}) { Text("收藏") } })
                 }
             }
         } }
@@ -59,7 +69,10 @@ class TonalHomeDeviceTest {
         assertTrue("四个榜单必须同一行", kotlin.math.abs(first.center.y - last.center.y) < 2)
         assertTrue("榜单按钮触控高度至少 40dp", with(compose.density) { first.height.toDp() } >= 40.dp)
         compose.onNodeWithText("晚风").assertIsDisplayed()
+        assertActionsRightAligned()
         screenshot("tonal-home-320-light")
+        compose.onNodeWithContentDescription("刷新榜单").performClick()
+        assertEquals(1, refreshed)
         compose.onNodeWithText("播放全部").performClick()
         assertEquals(0, played)
         compose.onNodeWithText("晚风").performClick()
@@ -71,6 +84,7 @@ class TonalHomeDeviceTest {
         assertEquals("netease", source)
         compose.runOnIdle { dark = true }
         compose.onNodeWithText("晚风").assertIsDisplayed()
+        assertActionsRightAligned()
         screenshot("tonal-home-320-dark")
     }
 

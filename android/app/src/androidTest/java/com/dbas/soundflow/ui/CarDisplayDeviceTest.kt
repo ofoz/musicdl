@@ -127,6 +127,11 @@ class CarDisplayDeviceTest {
         assertTrue("来源不得超出屏幕", source.right <= screen.right)
         val play = compose.onNodeWithText("播放全部").fetchSemanticsNode().boundsInRoot
         assertTrue("按钮需同步放大真实触控区域", play.height >= 40f * effectiveDensity - 1f)
+        val summary = compose.onNodeWithTag("chart-summary").fetchSemanticsNode().boundsInRoot
+        val actions = compose.onNodeWithTag("chart-actions").fetchSemanticsNode().boundsInRoot
+        val refresh = compose.onNodeWithContentDescription("刷新榜单").fetchSemanticsNode().boundsInRoot
+        assertEquals("大屏榜单操作组必须贴齐右侧", summary.right, actions.right, 1f)
+        assertTrue("刷新应位于播放全部左侧", refresh.right <= play.left + 1f)
     }
 
     @Test fun realHomeEnlargesBothThemesAndDisplaySelectionPersists() {

@@ -86,17 +86,21 @@ internal fun ChartsContent(
             }
         }
         item {
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(state.chart?.title ?: "音乐榜单", Modifier.weight(1f, fill = false),
-                    fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                detail?.let { Text("${it.tracks.size} 首", Modifier.padding(start = 5.dp), fontSize = 11.sp, color = palette.muted) }
-                Spacer(Modifier.weight(1f))
-                SoftIconButton(onClick = onRefresh, enabled = !state.loading, modifier = Modifier.size(32.dp), borderless = true) {
-                    Icon(Icons.Rounded.Refresh, "刷新榜单", Modifier.size(17.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp).testTag("chart-summary"),
+                verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                    Text(state.chart?.title ?: "音乐榜单", Modifier.weight(1f, fill = false),
+                        fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    detail?.let { Text("${it.tracks.size} 首", Modifier.padding(start = 5.dp), fontSize = 11.sp, color = palette.muted) }
                 }
-                SoftButton(onClick = { onPlay(0) }, enabled = !detail?.tracks.isNullOrEmpty(), visualHeight = 28.dp) {
-                    Icon(Icons.Rounded.PlayArrow, null, Modifier.size(16.dp))
-                    Text("播放全部", fontSize = 11.sp)
+                Row(Modifier.testTag("chart-actions"), verticalAlignment = Alignment.CenterVertically) {
+                    SoftIconButton(onClick = onRefresh, enabled = !state.loading, modifier = Modifier.size(32.dp), borderless = true) {
+                        Icon(Icons.Rounded.Refresh, "刷新榜单", Modifier.size(17.dp))
+                    }
+                    SoftButton(onClick = { onPlay(0) }, enabled = !detail?.tracks.isNullOrEmpty(), visualHeight = 28.dp) {
+                        Icon(Icons.Rounded.PlayArrow, null, Modifier.size(16.dp))
+                        Text("播放全部", fontSize = 11.sp)
+                    }
                 }
             }
         }
