@@ -94,7 +94,13 @@ class CarDisplayDeviceTest {
         val prefix = "car-${config.screenWidthDp}x${config.screenHeightDp}-${config.densityDpi}"
         val directory = File(context.filesDir, "parity-screenshots").apply { mkdirs() }
         // 从 Compose 窗口捕获已绘制帧，避免日夜切换后读到上一帧。
-        val target = if (name == "display-settings") "display-settings-dialog" else "car-screen"
+        val target = when {
+            name == "display-settings" -> "display-settings-dialog"
+            name == "display-menu" -> "adaptive-dropdown-menu"
+            name == "random-dialog" -> "random-playlist-dialog"
+            name.startsWith("network-dialog") -> "network-failure-dialog"
+            else -> "car-screen"
+        }
         val bitmap = compose.onNodeWithTag(target).captureToImage().asAndroidBitmap()
         File(directory, "$prefix-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -130,12 +136,17 @@ class CarDisplayDeviceTest {
             screenshot("home-auto-$theme")
         }
         compose.onNodeWithContentDescription("切换日夜模式").performClick()
+        assertTrue("下拉菜单点击区域必须随页面放大",
+            compose.onNodeWithText("显示大小").fetchSemanticsNode().boundsInRoot.height >= 48f * effectiveDensity - 1f)
+        screenshot("display-menu")
         compose.onNodeWithText("显示大小").performClick()
         compose.onNodeWithTag("display-mode-auto").assertIsSelected()
         compose.onNodeWithTag("display-mode-car").performScrollTo().performClick()
         compose.onNodeWithTag("display-mode-car").assertIsSelected()
         compose.runOnIdle { assertEquals(DisplayMode.CAR, vm.displayMode) }
         assertEquals("car", application.getSharedPreferences("soundflow_preferences", 0).getString("display_mode", null))
+        assertTrue("设置弹窗的选项必须随页面放大",
+            compose.onNodeWithTag("display-mode-car").fetchSemanticsNode().boundsInRoot.height >= 56f * effectiveDensity - 1f)
         screenshot("display-settings")
         compose.onNodeWithText("完成").performClick()
         for (theme in listOf("light", "dark")) {
@@ -143,6 +154,11 @@ class CarDisplayDeviceTest {
             assertTitleReadable(42f)
             screenshot("home-car-$theme")
         }
+        compose.onNodeWithContentDescription("随机歌单").performClick()
+        compose.onNodeWithText("关闭").performScrollTo().assertIsDisplayed()
+        screenshot("random-dialog")
+        compose.onNodeWithText("关闭").performClick()
+        compose.runOnIdle { assertFalse(vm.draw.open) }
         compose.runOnIdle { vm.chooseDisplayMode(DisplayMode.STANDARD) }
         compose.waitForIdle()
         assertEquals(context.resources.displayMetrics.density, effectiveDensity, .01f)
@@ -188,9 +204,14 @@ class CarDisplayDeviceTest {
             screenshot("player-car-font130-$theme")
         }
         assertEquals(2, next); assertEquals(2, toggled)
-        compose.runOnIdle { showNetworkDialog = true }
-        compose.onNodeWithText("请检查网络连接后重试。").assertIsDisplayed()
-        compose.onNodeWithText("知道了").assertIsDisplayed().performClick()
-        compose.onNodeWithTag("network-failure-dialog").assertDoesNotExist()
+        for (theme in listOf("light", "dark")) {
+            compose.runOnIdle { vm.chooseTheme(theme); showNetworkDialog = true }
+            compose.onNodeWithText("请检查网络连接后重试。").assertIsDisplayed()
+            val confirm = compose.onNodeWithText("知道了").assertIsDisplayed()
+            assertTrue("网络提示的按钮必须随页面放大", confirm.fetchSemanticsNode().boundsInRoot.height >= 40f * effectiveDensity - 1f)
+            screenshot("network-dialog-$theme")
+            confirm.performClick()
+            compose.onNodeWithTag("network-failure-dialog").assertDoesNotExist()
+        }
     }
 }

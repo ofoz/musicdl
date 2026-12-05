@@ -91,7 +91,7 @@ fun BackupCard(vm: AppViewModel) {
     }
     offlineCode?.let { raw ->
         val bitmap = remember(raw) { runCatching { BarcodeEncoder().encodeBitmap(raw, BarcodeFormat.QR_CODE, 700, 700) }.getOrNull() }
-        AlertDialog(onDismissRequest = { offlineCode = null }, title = { Text("离线歌单二维码") },
+        AdaptiveAlertDialog(onDismissRequest = { offlineCode = null }, title = { Text("离线歌单二维码") },
             text = { Column { if (bitmap != null) Image(bitmap.asImageBitmap(), "离线同步二维码", Modifier.fillMaxWidth().height(260.dp))
                 else Text("歌单较多，二维码容量不足，请使用 JSON 备份或在线同步码。") } },
             confirmButton = { SoftButton(onClick = { offlineCode = null }) { Text("关闭") } })
@@ -101,7 +101,7 @@ fun BackupCard(vm: AppViewModel) {
         var remaining by remember { mutableLongStateOf(0L) }
         LaunchedEffect(vm.exportExpiresAt) { while (true) { remaining = ((vm.exportExpiresAt - System.currentTimeMillis()) / 1000).coerceAtLeast(0); delay(1000) } }
         val bitmap = remember(result?.url) { result?.url?.let { runCatching { BarcodeEncoder().encodeBitmap(it, BarcodeFormat.QR_CODE, 600, 600) }.getOrNull() } }
-        AlertDialog(onDismissRequest = { showCode = false }, title = { Text("同步到另一台设备") }, text = {
+        AdaptiveAlertDialog(onDismissRequest = { showCode = false }, title = { Text("同步到另一台设备") }, text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (vm.exportLoading) CircularProgressIndicator()
                 else if (result != null && remaining > 0) {

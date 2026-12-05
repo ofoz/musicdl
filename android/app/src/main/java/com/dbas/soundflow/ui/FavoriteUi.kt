@@ -31,7 +31,7 @@ fun FavoriteActions(vm: AppViewModel, track: Track, showManage: Boolean = false)
 fun FavoriteDialog(vm: AppViewModel, track: Track) {
     val playlists by vm.playlists.collectAsState()
     var name by remember { mutableStateOf("") }
-    AlertDialog(onDismissRequest = { vm.favoriteTarget = null }, title = { Text("收藏到歌单") },
+    AdaptiveAlertDialog(onDismissRequest = { vm.favoriteTarget = null }, title = { Text("收藏到歌单") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(track.songName, style = MaterialTheme.typography.titleSmall)

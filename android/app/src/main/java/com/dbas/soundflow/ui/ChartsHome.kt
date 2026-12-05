@@ -62,7 +62,7 @@ internal fun ChartsContent(
                             fontSize = 11.sp, maxLines = 1)
                         Icon(Icons.Rounded.ArrowDropDown, "选择榜单平台", Modifier.size(14.dp))
                     }
-                    DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                    AdaptiveDropdownMenu(menu, onDismissRequest = { menu = false }) {
                         charts.distinctBy { it.platform }.forEach { chart ->
                             DropdownMenuItem(text = { Text(chart.sourceLabel,
                                 fontWeight = if (chart.platform == platform) FontWeight.Medium else FontWeight.Normal) },

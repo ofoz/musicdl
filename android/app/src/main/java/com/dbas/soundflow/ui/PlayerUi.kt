@@ -86,7 +86,7 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
         }
         SoftIconButton(onClick = { queue = true }) { Icon(Icons.Rounded.QueueMusic, "迷你播放器队列") }
     }
-    if (queue) AlertDialog(onDismissRequest = { queue = false }, title = { Text("播放队列（${state.queueSize}）") },
+    if (queue) AdaptiveAlertDialog(onDismissRequest = { queue = false }, title = { Text("播放队列（${state.queueSize}）") },
         text = { LazyColumn(Modifier.heightIn(max = 400.dp)) {
             itemsIndexed(state.queue) { index, item ->
                 TrackRow(item, onClick = { vm.player.playIndex(index); queue = false }, trailing = { FavoriteActions(vm, item) })
@@ -111,7 +111,7 @@ fun FullPlayerScreen(vm: AppViewModel) {
         onMode = vm.player::cycleMode, onQueue = { queue = true }, onVolume = vm.player::setVolume,
         onSeek = vm.player::seekTo, onRetry = { vm.player.retryCurrent() }, onRetryLyrics = vm::retryLyrics,
         themeAction = { ThemeButton(vm) }, favorites = { FavoriteActions(vm, track, showManage = true) })
-    if (queue) AlertDialog(onDismissRequest = { queue = false }, title = { Text("播放队列（${state.queueSize}）") },
+    if (queue) AdaptiveAlertDialog(onDismissRequest = { queue = false }, title = { Text("播放队列（${state.queueSize}）") },
         text = { LazyColumn(Modifier.heightIn(max = 400.dp)) {
             itemsIndexed(state.queue) { index, item ->
                 TrackRow(item, onClick = { vm.player.playIndex(index); queue = false }, trailing = { FavoriteActions(vm, item) })
@@ -205,7 +205,7 @@ internal fun PlayerContent(
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(40.dp)) {
                         SoftIconButton(onClick = { actionsOpen = true }) { Icon(Icons.Rounded.QueueMusic, "播放队列和收藏", Modifier.size(20.dp)) }
-                        DropdownMenu(actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                        AdaptiveDropdownMenu(actionsOpen, onDismissRequest = { actionsOpen = false }) {
                             DropdownMenuItem(text = { Text("播放队列（${state.queueSize}）") }, onClick = { actionsOpen = false; onQueue() })
                             Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("收藏", Modifier.padding(end = 12.dp)); favorites()
@@ -225,7 +225,7 @@ internal fun PlayerContent(
                         SoftIconButton(onClick = { volumeOpen = true }) {
                             Icon(if (state.volume > 0f) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, "音量", Modifier.size(20.dp))
                         }
-                        DropdownMenu(volumeOpen, onDismissRequest = { volumeOpen = false }) {
+                        AdaptiveDropdownMenu(volumeOpen, onDismissRequest = { volumeOpen = false }) {
                             Row(Modifier.width(220.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                 SoftIconButton(onClick = { onVolume(if (state.volume > 0f) 0f else 1f) }) {
                                     Icon(if (state.volume > 0f) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff, "静音切换")

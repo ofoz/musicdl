@@ -80,8 +80,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.asImageBitmap
 import com.dbas.soundflow.AppViewModel
 import com.dbas.soundflow.data.*
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
@@ -103,7 +101,7 @@ fun PlaylistScreen(vm: AppViewModel) {
     var name by remember { mutableStateOf("") }
     var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
     var clearAll by remember { mutableStateOf(false) }
-    if (editing != null || create) AlertDialog(onDismissRequest = { editing = null; create = false },
+    if (editing != null || create) AdaptiveAlertDialog(onDismissRequest = { editing = null; create = false },
         title = { Text(if (create) "新建歌单" else "重命名歌单") },
         text = { OutlinedTextField(name, { name = it.take(40) }, colors = webInputColors(), singleLine = true, label = { Text("歌单名称") }) },
         confirmButton = { SoftButton(onClick = {
@@ -111,7 +109,7 @@ fun PlaylistScreen(vm: AppViewModel) {
             editing = null; create = false
         }, enabled = name.isNotBlank() && playlists.none { it.sourceKey.isBlank() && it.name == name.trim() && it.stableKey != editing?.stableKey }) { Text("保存") } },
         dismissButton = { SoftButton(onClick = { editing = null; create = false }) { Text("取消") } })
-    if (clearAll || deleteTarget != null) AlertDialog(onDismissRequest = { clearAll = false; deleteTarget = null },
+    if (clearAll || deleteTarget != null) AdaptiveAlertDialog(onDismissRequest = { clearAll = false; deleteTarget = null },
         title = { Text(if (clearAll) "清空本机全部歌单？" else "删除《${deleteTarget?.name}》？") },
         text = { Text("仅移除本机歌单，保留平台登录和服务端快照。建议先导出备份。") },
         confirmButton = { SoftButton(onClick = {
@@ -187,7 +185,7 @@ fun PlaylistScreen(vm: AppViewModel) {
                 SoftButton(onClick = { name = ""; create = true }) { Text("新建歌单") }
                 Box {
                     SoftButton(onClick = { sortMenu = true }) { Text(vm.playlistSort.label) }
-                    DropdownMenu(sortMenu, { sortMenu = false }) {
+                    AdaptiveDropdownMenu(sortMenu, { sortMenu = false }) {
                         PlaylistSort.entries.forEach { mode -> DropdownMenuItem(text = { Text(mode.label) }, onClick = { vm.setSort(mode); sortMenu = false }) }
                     }
                 }
@@ -594,7 +592,7 @@ private fun PlaylistCard(
                 var menu by remember { mutableStateOf(false) }
                 Box {
                     SoftIconButton(onClick = { menu = true }) { Icon(Icons.Rounded.MoreVert, "歌单操作") }
-                    DropdownMenu(menu, { menu = false }) {
+                    AdaptiveDropdownMenu(menu, { menu = false }) {
                         if (playlist.status == "error" && playlist.url.isNotBlank()) DropdownMenuItem(text = { Text("重新导入") }, onClick = { menu = false; onRetry() })
                         if (playlist.sourceKey.isBlank()) DropdownMenuItem(text = { Text("重命名") }, onClick = { menu = false; onRename() })
                         DropdownMenuItem(text = { Text("删除歌单") }, onClick = { menu = false; onDelete() })

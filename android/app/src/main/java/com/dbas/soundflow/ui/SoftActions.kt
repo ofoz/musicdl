@@ -102,7 +102,7 @@ fun ThemeButton(vm: com.dbas.soundflow.AppViewModel) {
             Icon(if (MaterialTheme.colorScheme.background.luminance() < .5f) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
                 "切换日夜模式")
         }
-        DropdownMenu(menu, onDismissRequest = { menu = false }) {
+        AdaptiveDropdownMenu(menu, onDismissRequest = { menu = false }) {
             listOf("system" to "跟随系统", "light" to "日间模式", "dark" to "夜间模式").forEach { (value, label) ->
                 DropdownMenuItem(text = { Text(label + if (vm.theme == value) " ✓" else "") },
                     onClick = { vm.chooseTheme(value); menu = false })

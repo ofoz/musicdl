@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
@@ -62,7 +61,7 @@ fun SearchScreen(vm: AppViewModel) {
     val state by vm.searchState.collectAsState()
     var keyword by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var sourceDialog by remember { mutableStateOf(false) }
-    if (sourceDialog) AlertDialog(onDismissRequest = { sourceDialog = false },
+    if (sourceDialog) AdaptiveAlertDialog(onDismissRequest = { sourceDialog = false },
         title = { Text("选择搜索音源") }, text = {
             Column(Modifier.height(320.dp).verticalScroll(rememberScrollState())) {
                 vm.sources.forEach { source ->

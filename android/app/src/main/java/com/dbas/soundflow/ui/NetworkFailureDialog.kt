@@ -1,6 +1,5 @@
 package com.dbas.soundflow.ui
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -11,7 +10,7 @@ import com.dbas.soundflow.data.NetworkErrors
 @Composable
 internal fun NetworkFailureDialog(onDismiss: () -> Unit) {
     val palette = LocalWebColors.current
-    AlertDialog(
+    AdaptiveAlertDialog(
         modifier = Modifier.testTag("network-failure-dialog"),
         onDismissRequest = onDismiss,
         containerColor = palette.panel,

@@ -5,6 +5,8 @@ import android.media.ToneGenerator
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -14,9 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.dbas.soundflow.AppViewModel
@@ -42,10 +44,10 @@ fun RandomPlaylistDialog(vm: AppViewModel) {
     LaunchedEffect(state.phase) {
         if (state.phase == "shuffle") repeat(12) { tick = it; delay(220) }
     }
-    Dialog(onDismissRequest = vm::closeDraw, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(20.dp),
+    AdaptiveDialog(onDismissRequest = vm::closeDraw, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxWidth().padding(16.dp).testTag("random-playlist-dialog"), shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainer) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (state.phase == "choose") "这一次，想去哪里？" else "把下一首，交给一点运气", style = MaterialTheme.typography.titleLarge)
                 if (state.phase == "choose") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

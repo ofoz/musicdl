@@ -5,7 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -50,7 +49,7 @@ internal fun AdaptiveDisplay(mode: DisplayMode, content: @Composable () -> Unit)
 internal fun DisplaySettingsDialog(mode: DisplayMode, onSelect: (DisplayMode) -> Unit, onDismiss: () -> Unit) {
     val palette = LocalWebColors.current
     val scale = LocalDisplayScale.current.scale
-    AlertDialog(
+    AdaptiveAlertDialog(
         modifier = Modifier.testTag("display-settings-dialog"),
         onDismissRequest = onDismiss, containerColor = palette.panel,
         titleContentColor = palette.text, textContentColor = palette.muted,
