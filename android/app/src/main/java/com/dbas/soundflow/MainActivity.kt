@@ -120,4 +120,5 @@ fun SoundFlowApp(vm: AppViewModel) {
     if (vm.playbackLoading) androidx.compose.material3.AlertDialog(
         onDismissRequest = vm::cancelPreparingPlayback, title = { Text("正在准备播放") },
         text = { Text("正在载入歌单曲目…") }, confirmButton = { SoftButton(onClick = vm::cancelPreparingPlayback) { Text("取消") } })
+    if (vm.networkFailureVisible) NetworkFailureDialog(vm::dismissNetworkFailure)
 }

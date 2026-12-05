@@ -102,17 +102,7 @@ object Api {
     }
 
     /** 音源列表 */
-    suspend fun sources(): List<Source> = withContext(Dispatchers.IO) {
-        runCatching {
-            val resp = client.newCall(
-                Request.Builder().url("$BASE_URL/api/sources").build()
-            ).execute()
-            resp.use { r ->
-                val body = r.body?.string() ?: return@runCatching emptyList()
-                json.decodeFromString<SourcesResponse>(body).sources
-            }
-        }.getOrDefault(emptyList())
-    }
+    suspend fun sources(): List<Source> = getChartJson<SourcesResponse>("/api/sources").sources
 
     /** SSE 流式搜索：逐条回调结果，直到 done */
     fun searchStream(keyword: String, sources: List<String> = emptyList()): Flow<SseEvent> =
@@ -157,7 +147,7 @@ object Api {
                         close()
                     }
                 } catch (e: Exception) {
-                    trySend(SseEvent.Error(e.message ?: "网络错误"))
+                    if (!call.isCanceled()) trySend(SseEvent.Error(NetworkErrors.message(e, "搜索失败，请重试")))
                     close()
                 }
             }
@@ -180,7 +170,7 @@ object Api {
             resp.use { r ->
                 json.decodeFromString<PlaylistParseResult>(r.body?.string() ?: "{}")
             }
-        }.getOrElse { PlaylistParseResult(error = it.message ?: "解析失败") }
+        }.getOrElse { PlaylistParseResult(error = NetworkErrors.message(it, "解析失败")) }
     }
 
     /** 扫码同步：通过短 token 拉取歌单配置（baseUrl 支持二维码内的任意 host） */
@@ -193,7 +183,7 @@ object Api {
                 resp.use { r ->
                     json.decodeFromString<SyncGetResponse>(r.body?.string() ?: "{}")
                 }
-            }.getOrElse { SyncGetResponse(error = it.message ?: "同步失败") }
+            }.getOrElse { SyncGetResponse(error = NetworkErrors.message(it, "同步失败")) }
         }
 
     sealed class SseEvent {

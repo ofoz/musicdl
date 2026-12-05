@@ -572,7 +572,7 @@ private fun PlaylistCard(
                     Text(playlist.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(
                         if (playlist.status == "parsing") "正在后台导入…"
-                        else if (playlist.status == "error") playlist.errorMsg.ifBlank { "导入失败，请重试" }
+                        else if (playlist.status == "error") com.dbas.soundflow.data.NetworkErrors.message(playlist.errorMsg.ifBlank { "导入失败，请重试" })
                         else if (playlist.sourceKey.isBlank()) "${playlist.tracks.size} 首"
                         else "${playlist.tracks.size} 首 · ${when (playlist.platform) {
                             "netease" -> "网易云"

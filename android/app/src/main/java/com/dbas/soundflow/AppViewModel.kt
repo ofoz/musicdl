@@ -120,6 +120,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     // ---- UI ----
     var showFullPlayer by mutableStateOf(false)
         private set
+    var networkFailureVisible by mutableStateOf(false)
+        private set
+
+    fun dismissNetworkFailure() { networkFailureVisible = false }
+
+    private fun displayMessage(message: String): String {
+        val readable = NetworkErrors.message(message)
+        if (readable == NetworkErrors.MESSAGE) networkFailureVisible = true
+        return readable
+    }
+
+    private fun errorMessage(error: Throwable, fallback: String): String =
+        displayMessage(NetworkErrors.message(error, fallback))
 
     private val preferences = app.getSharedPreferences("soundflow_preferences", 0)
     var theme by mutableStateOf(preferences.getString("theme", "system") ?: "system")
@@ -158,14 +171,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun setSort(value: PlaylistSort) { playlistSort = value; preferences.edit().putString("sort", value.name).apply() }
     fun loadSources() {
         viewModelScope.launch {
-            val loaded = Api.sources()
-            if (loaded.isEmpty()) { notify("音源列表暂时无法加载，可在音源面板重试"); return@launch }
-            sources = loaded
-            if (!preferences.contains("sources")) selectSources(loaded.filter { it.isDefault }.map { it.id }.toSet())
+            try {
+                val loaded = Api.sources()
+                if (loaded.isEmpty()) { notify("音源列表暂时无法加载，可在音源面板重试"); return@launch }
+                sources = loaded
+                if (!preferences.contains("sources")) selectSources(loaded.filter { it.isDefault }.map { it.id }.toSet())
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { notify(errorMessage(e, "音源列表暂时无法加载，可在音源面板重试")) }
         }
     }
     fun selectSources(value: Set<String>) { selectedSources = value; preferences.edit().putStringSet("sources", value).apply() }
-    fun notify(message: String) { _syncMessage.value = message }
+    fun notify(message: String) {
+        val readable = displayMessage(message)
+        if (readable != NetworkErrors.MESSAGE) _syncMessage.value = readable
+    }
 
     private suspend fun changeLibrary(epoch: Int = libraryEpoch, change: (List<Playlist>) -> List<Playlist>) {
         libraryMutex.withLock {
@@ -181,7 +200,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try { changeLibrary(epoch, change) }
             catch (e: CancellationException) { throw e }
-            catch (e: Exception) { notify(e.message ?: "歌单保存失败，请重试") }
+            catch (e: Exception) { notify(errorMessage(e, "歌单保存失败，请重试")) }
         }
     }
 
@@ -232,7 +251,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 exportResult = Api.syncCreate(SyncPayload(_playlists.value.map { it.forBackup() }, preservedPreferences))
                 exportExpiresAt = System.currentTimeMillis() + exportResult!!.expiresIn * 1000L
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { notify(e.message ?: "同步码生成失败") }
+            catch (e: Exception) { notify(errorMessage(e, "同步码生成失败")) }
             finally { exportLoading = false }
         }
     }
@@ -250,7 +269,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 player.playQueue(active, index)
                 showFullPlayer = true
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { notify(e.message ?: "播放失败，请重试") }
+            catch (e: Exception) { notify(errorMessage(e, "播放失败，请重试")) }
             finally { if (request == playbackRequest) playbackLoading = false }
         }
     }
@@ -285,7 +304,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 draw = DrawState()
                 showFullPlayer = true
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { draw = draw.copy(phase = "error", message = e.message ?: "抽取失败，请重试") }
+            catch (e: Exception) { draw = draw.copy(phase = "error", message = errorMessage(e, "抽取失败，请重试")) }
         }
     }
 
@@ -354,7 +373,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (request == chartRequest) _chartState.value = ChartState(loading = false, error = e.message)
+                if (request == chartRequest) _chartState.value = ChartState(loading = false, error = errorMessage(e, "榜单加载失败，请重试"))
             }
         }
     }
@@ -386,7 +405,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (request == chartRequest) _chartState.value = ChartState(chart, cached, false, e.message)
+                if (request == chartRequest) _chartState.value = ChartState(chart, cached, false, errorMessage(e, "榜单加载失败，请重试"))
             }
         }
     }
@@ -430,7 +449,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                             if (count == 0) SearchState.Empty else SearchState.Finished(count)
                     }
                     is Api.SseEvent.Error -> {
-                        _searchState.value = SearchState.Error(event.message)
+                        _searchState.value = SearchState.Error(displayMessage(event.message))
                     }
                 }
             }
@@ -458,7 +477,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 changeLibrary(epoch) { listOf(task) + it }
                 if (epoch == libraryEpoch) retryPlaylistImport(task)
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { notify(e.message ?: "无法添加导入任务") }
+            catch (e: Exception) { notify(errorMessage(e, "无法添加导入任务")) }
         }
     }
 
@@ -481,9 +500,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (epoch == libraryEpoch) notify("已导入《${parsed.title}》，共 ${parsed.tracks.size} 首")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                try { changeLibrary(epoch) { lists -> lists.map { if (it.id == task.id) it.copy(status = "error", errorMsg = e.message ?: "导入失败") else it } } }
+                val message = if (epoch == libraryEpoch) errorMessage(e, "导入失败") else NetworkErrors.message(e, "导入失败")
+                try { changeLibrary(epoch) { lists -> lists.map { if (it.id == task.id) it.copy(status = "error", errorMsg = message) else it } } }
                 catch (cancelled: CancellationException) { throw cancelled }
-                catch (saveError: Exception) { notify(saveError.message ?: "导入失败") }
+                catch (saveError: Exception) { notify(errorMessage(saveError, "导入失败")) }
             } finally {
                 if (importJobs[task.id] === kotlinx.coroutines.currentCoroutineContext()[Job]) importJobs.remove(task.id)
             }
@@ -499,7 +519,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _parseResult.value = null
             try {
                 val parsed = Api.parsePlaylist(url.trim())
-                if (request == parseRequest) _parseResult.value = parsed
+                if (request == parseRequest) _parseResult.value = parsed.copy(error = parsed.error?.let(::displayMessage))
             } finally { if (request == parseRequest) _parseLoading.value = false }
         }
     }
@@ -552,9 +572,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val message = e.message ?: "导入失败，请重试"
+                val message = errorMessage(e, "导入失败，请重试")
                 _syncStatus.value = SyncStatus(message, false)
-                _syncMessage.value = message
+                notify(message)
             } finally {
                 _syncLoading.value = false
             }
@@ -586,12 +606,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 if (overview.job?.status == "running" && canAcceptJob(overview.job)) {
                     accountSyncJob?.cancel()
-                    accountSyncJob = viewModelScope.launch { watchAccountJob(overview.job) }
+                    accountSyncJob = viewModelScope.launch {
+                        try { watchAccountJob(overview.job) }
+                        catch (e: CancellationException) { throw e }
+                        catch (e: Exception) {
+                            _accountUi.value = _accountUi.value.copy(syncing = false, message = errorMessage(e, "歌单同步失败"))
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _accountUi.value = _accountUi.value.copy(loading = false, message = e.message ?: "平台账号暂时无法连接")
+                _accountUi.value = _accountUi.value.copy(loading = false, message = errorMessage(e, "平台账号暂时无法连接"))
             }
         }
     }
@@ -634,7 +660,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        _accountUi.value = _accountUi.value.copy(message = e.message ?: "正在重试登录状态…")
+                        _accountUi.value = _accountUi.value.copy(message = errorMessage(e, "正在重试登录状态…"))
+                        // 断网后由用户重新发起，避免轮询重复弹窗。
+                        if (NetworkErrors.isConnectionFailure(e)) {
+                            _accountUi.value = _accountUi.value.copy(qr = null, qrPlatform = "")
+                            return@launch
+                        }
                         continue
                     }
                     when (result.status) {
@@ -665,7 +696,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _accountUi.value = _accountUi.value.copy(qr = null, qrPlatform = "", message = e.message ?: "平台登录失败，请重试")
+                _accountUi.value = _accountUi.value.copy(qr = null, qrPlatform = "", message = errorMessage(e, "平台登录失败，请重试"))
             }
         }
     }
@@ -694,7 +725,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _accountUi.value = _accountUi.value.copy(loading = false, message = e.message ?: "读取歌单失败")
+                _accountUi.value = _accountUi.value.copy(loading = false, message = errorMessage(e, "读取歌单失败"))
             }
         }
     }
@@ -724,7 +755,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _accountUi.value = _accountUi.value.copy(message = e.message ?: "退出平台账号失败")
+                _accountUi.value = _accountUi.value.copy(message = errorMessage(e, "退出平台账号失败"))
             }
         }
     }
@@ -749,7 +780,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 changeLibrary(epoch) { mergePlaylists(it, result.playlists) }
                 if (epoch == libraryEpoch) notify("已恢复 ${result.playlists.size} 张服务端歌单快照")
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { notify(e.message ?: "恢复快照失败，请重试") }
+            catch (e: Exception) { notify(errorMessage(e, "恢复快照失败，请重试")) }
         }
     }
 
@@ -769,7 +800,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _accountUi.value = _accountUi.value.copy(syncing = false, message = e.message ?: "歌单同步失败")
+                _accountUi.value = _accountUi.value.copy(syncing = false, message = errorMessage(e, "歌单同步失败"))
             }
         }
     }
@@ -815,7 +846,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         val warnings = finished?.warnings.orEmpty().joinToString("；") { "${it.name}：${it.warning}" }
         _accountUi.value = _accountUi.value.copy(job = finished, syncing = false,
-            message = message + if (warnings.isBlank()) "" else "\n$warnings")
+            message = displayMessage(message + if (warnings.isBlank()) "" else "\n$warnings"))
     }
 
     fun deletePlaylist(key: String) {

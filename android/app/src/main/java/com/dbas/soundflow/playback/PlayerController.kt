@@ -11,6 +11,7 @@ import com.dbas.soundflow.data.favoriteKey
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.dbas.soundflow.data.Api
+import com.dbas.soundflow.data.NetworkErrors
 import com.dbas.soundflow.data.Track
 import com.dbas.soundflow.data.AppJson
 import kotlinx.serialization.encodeToString
@@ -175,7 +176,7 @@ class PlayerController(context: Context) {
                 if (resume) c.play()
                 _state.value = _state.value.copy(currentTrack = resolved, queue = queue, recovering = false)
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _state.value = _state.value.copy(error = e.message ?: "音源恢复失败，请重试", recovering = false) }
+            catch (e: Exception) { _state.value = _state.value.copy(error = NetworkErrors.message(e, "音源恢复失败，请重试"), recovering = false) }
         }
     }
 
