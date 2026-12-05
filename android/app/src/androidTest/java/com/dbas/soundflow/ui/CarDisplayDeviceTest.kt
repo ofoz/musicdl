@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -38,6 +39,7 @@ class CarDisplayDeviceTest {
     private var next = 0
     private var toggled = 0
     private var showNetworkDialog by mutableStateOf(false)
+    private val titleProblems = mutableListOf<String>()
     private val track = Track(songName = "沿着晚风，听见下一站的风景", singers = "车机适配验证", duration = "03:30")
     private val saved = listOf(Playlist("车机验证歌单", tracks = listOf(track), id = "car-fixture"))
     private val application = object : Application() {
@@ -91,9 +93,10 @@ class CarDisplayDeviceTest {
         val config = context.resources.configuration
         val prefix = "car-${config.screenWidthDp}x${config.screenHeightDp}-${config.densityDpi}"
         val directory = File(context.filesDir, "parity-screenshots").apply { mkdirs() }
-        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        // 从 Compose 窗口捕获已绘制帧，避免日夜切换后读到上一帧。
+        val target = if (name == "display-settings") "display-settings-dialog" else "car-screen"
+        val bitmap = compose.onNodeWithTag(target).captureToImage().asAndroidBitmap()
         File(directory, "$prefix-$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bitmap.recycle()
     }
 
     private fun assertTitleReadable(minimumPixels: Float) {
@@ -102,7 +105,9 @@ class CarDisplayDeviceTest {
                 val values = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
                 action(values)
                 val layout = values.single()
-                assertFalse("标题必须完整显示", layout.hasVisualOverflow)
+                if (layout.hasVisualOverflow) titleProblems +=
+                    "${vm.displayMode}/${vm.theme}: size=${layout.size}, paragraph=${layout.multiParagraph.width}x${layout.multiParagraph.height}, " +
+                    "width=${layout.didOverflowWidth}, height=${layout.didOverflowHeight}, constraints=${layout.layoutInput.constraints}"
                 assertTrue("车机标题字号必须明显放大", with(layout.layoutInput.density) { layout.layoutInput.style.fontSize.toPx() } >= minimumPixels)
             }
         val title = compose.onNodeWithText("今天，听点什么").fetchSemanticsNode().boundsInRoot
@@ -135,8 +140,10 @@ class CarDisplayDeviceTest {
             screenshot("home-car-$theme")
         }
         compose.runOnIdle { vm.chooseDisplayMode(DisplayMode.STANDARD) }
+        compose.waitForIdle()
         assertEquals(context.resources.displayMetrics.density, effectiveDensity, .01f)
         screenshot("home-standard")
+        assertTrue("标题必须完整显示：$titleProblems", titleProblems.isEmpty())
     }
 
     @Test fun savedPlaylistsRemainAccessibleInCarMode() {

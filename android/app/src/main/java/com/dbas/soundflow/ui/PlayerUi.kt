@@ -272,7 +272,8 @@ private fun ProgressSlider(state: PlayerState, livePos: Long, onSeek: (Long) -> 
     val pos = (if (dragging >= 0) dragging else livePos).coerceIn(0, duration)
     val palette = LocalWebColors.current
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(formatTime(pos), Modifier.width(38.dp), color = palette.secondaryText, fontSize = 11.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.End)
+        Text(formatTime(pos), Modifier.widthIn(min = 38.dp), color = palette.secondaryText, fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
         Slider(value = if (duration > 0) pos.toFloat() / duration else 0f,
             onValueChange = { dragging = (it * duration).toLong() },
             onValueChangeFinished = { if (dragging >= 0 && duration > 0) onSeek(dragging); dragging = -1 },
@@ -284,7 +285,8 @@ private fun ProgressSlider(state: PlayerState, livePos: Long, onSeek: (Long) -> 
                     Box(Modifier.fillMaxWidth(slider.value).fillMaxHeight().background(palette.brandText))
                 }
             })
-        Text(formatTime(duration), Modifier.width(38.dp), color = palette.secondaryText, fontSize = 11.sp, fontFamily = FontFamily.Monospace)
+        Text(formatTime(duration), Modifier.widthIn(min = 38.dp), color = palette.secondaryText, fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace, maxLines = 1, softWrap = false)
     }
 }
 
