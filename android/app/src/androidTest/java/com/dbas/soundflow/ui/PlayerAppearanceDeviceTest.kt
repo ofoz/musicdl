@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -94,7 +95,9 @@ class PlayerAppearanceDeviceTest {
     @Test fun missingAndFailedLyricsHideReloadAndKeepProgressTouchable() {
         var dark by mutableStateOf(false)
         var lyricState by mutableStateOf(AppViewModel.LyricState())
+        var touchSlop = 0f
         compose.setContent { SoundFlowTheme(if (dark) "dark" else "light", fullscreen = true) {
+            touchSlop = LocalViewConfiguration.current.touchSlop
             Box(Modifier.width(320.dp).fillMaxHeight().testTag("screen")) { Player(lyricState = lyricState) }
         } }
         for (theme in listOf(false, true)) {
@@ -125,7 +128,10 @@ class PlayerAppearanceDeviceTest {
             screen.performTouchInput { click(trackPoint(.75f)) }
             compose.runOnIdle { assertTrue("点击轨道必须能够定位：实际 $seek，主题 $theme", kotlin.math.abs(seek - 135000L) < 3000L) }
             screen.performTouchInput { swipe(trackPoint(.25f), trackPoint(.65f), 250) }
-            compose.runOnIdle { assertTrue("拖动轨道必须能够定位：实际 $seek，主题 $theme", kotlin.math.abs(seek - 117000L) < 4000L) }
+            // 原生拖动在超过系统触控阈值后开始，允许这一段被消耗的距离。
+            val dragSlopMs = (touchSlop / trackBounds.width * 180000).toLong()
+            compose.runOnIdle { assertTrue("拖动轨道必须能够定位：实际 $seek，触控阈值折算 $dragSlopMs，主题 $theme",
+                seek in (117000L - dragSlopMs - 4000L)..121000L) }
         }
     }
 
