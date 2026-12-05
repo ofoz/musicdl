@@ -1,5 +1,6 @@
 """只返回直链的下载准备接口：开关、元数据歌单与零音频中转。"""
 import importlib.util
+import ast
 import json
 import tempfile
 import unittest
@@ -108,7 +109,28 @@ class DirectDownloadTests(unittest.TestCase):
         prepared = self.resolve.call_args.args[0]
         self.assertIsNot(prepared, song)
         self.assertEqual(prepared.download_url, '')
+        self.assertTrue(self.resolve.call_args.args[1]['refresh_direct_url'])
         self.assertEqual(song.download_url, 'https://cdn.test/expired.mp3')
+
+    def test_qq_retry_bypasses_expired_platform_cache(self):
+        # 单独执行生产解析函数，避免导入完整服务器时启动无关平台及后台任务。
+        path = Path(__file__).resolve().parents[1] / 'musicdl/web/server.py'
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+        function = next(node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == 'resolve_qq_fast_url')
+        cache = Mock(return_value='https://cdn.test/expired.mp3')
+        provider = Mock(return_value='https://cdn.test/fresh.mp3')
+        remember = Mock()
+        namespace = dict(_qq_cached_url=cache, _qq_url_from_xunhuisi=provider,
+                         _qq_url_from_official=Mock(), _qq_store_url=remember)
+        exec(compile(ast.Module(body=[function], type_ignores=[]), str(path), 'exec'), namespace)
+        resolve = namespace['resolve_qq_fast_url']
+        self.assertEqual(resolve('mid'), 'https://cdn.test/expired.mp3')
+        provider.assert_not_called()
+        cache.reset_mock()
+        self.assertEqual(resolve('mid', refresh=True), 'https://cdn.test/fresh.mp3')
+        cache.assert_not_called()
+        provider.assert_called_once_with('mid')
+        remember.assert_called_once_with('mid', 'https://cdn.test/fresh.mp3')
 
 
 if __name__ == '__main__':

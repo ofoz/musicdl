@@ -42,7 +42,7 @@ def create_direct_download_blueprint(config, registry, song_factory, resolve, no
             # 重试失效 CDN 链接时绕过缓存，不修改正在播放曲目的注册状态。
             song = copy.copy(song)
             song.download_url = ''
-            entry = dict(entry, song_info=song)
+            entry = dict(entry, song_info=song, refresh_direct_url=True)
         try:
             url = normalize(resolve(song, entry) or '')
             parsed = urlsplit(url)

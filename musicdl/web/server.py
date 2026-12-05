@@ -847,13 +847,13 @@ def _qq_url_from_official(song_mid):
     return None
 
 
-def resolve_qq_fast_url(song_mid):
+def resolve_qq_fast_url(song_mid, refresh=False):
     """按 mid 获取 QQ 音乐直链：缓存 → 巡回寺 → 官方 vkey 三级容错"""
     song_mid = str(song_mid or '').strip()
     if not song_mid or song_mid.lower() in {'none', 'null'}:
         return None
 
-    cached = _qq_cached_url(song_mid)
+    cached = None if refresh else _qq_cached_url(song_mid)
     if cached:
         return cached
 
@@ -1000,7 +1000,7 @@ def strip_bracket_suffix(name):
     return cleaned or str(name or '').strip().lower()
 
 
-def resolve_by_qq_search(song_name, singers='', album=''):
+def resolve_by_qq_search(song_name, singers='', album='', refresh=False):
     """通过 QQ 音乐官方移动端检索对齐 mid，按匹配度最高算法获取正品直链"""
     if not song_name:
         return None
@@ -1034,7 +1034,7 @@ def resolve_by_qq_search(song_name, singers='', album=''):
     # 按匹配度从高到低排序，优先取匹配度最高的一首
     candidates.sort(key=lambda x: x[0], reverse=True)
     for score, mid in candidates:
-        u = resolve_qq_fast_url(mid)
+        u = resolve_qq_fast_url(mid, refresh=refresh)
         if u:
             return u
     return None
@@ -1428,7 +1428,9 @@ def remember_direct_url(song, url):
 
 def resolve_instant_stream(song, entry):
     """按平台精准定位直链：原歌单平台优先直达，对应歌手与专辑严格对齐，最高匹配度解析"""
-    cached = cached_direct_url(song)
+    # 下载重试必须同时绕过曲目缓存和 QQ 平台直链缓存。
+    refresh = entry.get('refresh_direct_url') is True
+    cached = '' if refresh else cached_direct_url(song)
     if cached:
         return cached
 
@@ -1440,11 +1442,11 @@ def resolve_instant_stream(song, entry):
     if source == 'QQMusicClient' or 'qq' in str(source).lower():
         mid = getattr(song, 'identifier', '') or raw_search.get('mid') or raw_search.get('songmid')
         if mid:
-            url = resolve_qq_fast_url(mid)
+            url = resolve_qq_fast_url(mid, refresh=refresh)
             if url:
                 return remember_direct_url(song, url)
         # 自带 mid 遇到偶发抖动或无有效 mid 时，在 QQ 音乐本源平台内进行匹配度最高对齐直连
-        url = resolve_by_qq_search(song.song_name, song.singers, album=song_album)
+        url = resolve_by_qq_search(song.song_name, song.singers, album=song_album, refresh=refresh)
         if url:
             return remember_direct_url(song, url)
 
@@ -1471,7 +1473,7 @@ def resolve_instant_stream(song, entry):
     if url:
         return remember_direct_url(song, url)
 
-    url = resolve_by_qq_search(song.song_name, song.singers, album=song_album)
+    url = resolve_by_qq_search(song.song_name, song.singers, album=song_album, refresh=refresh)
     if url:
         return remember_direct_url(song, url)
 
