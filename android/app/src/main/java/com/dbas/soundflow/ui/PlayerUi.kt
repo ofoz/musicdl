@@ -256,7 +256,7 @@ internal fun PlayerContent(
 
 @Composable
 private fun CoverImage(track: Track, modifier: Modifier = Modifier) {
-    Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
+    Box(modifier.background(Color.Transparent), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.MusicNote, null, Modifier.size(32.dp), tint = LocalWebColors.current.muted)
         AsyncImage(track.coverUrl.takeIf { it.isNotBlank() }?.let(Api::absolute), "专辑封面", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
     }
