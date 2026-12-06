@@ -108,10 +108,13 @@ class FeatureParityDeviceTest {
         compose.setContent { SoundFlowTheme(if (dark) "dark" else "light") {
             Surface { Box(Modifier.width(320.dp).testTag("screen")) { PlaylistScreen(vm) } }
         } }
+        compose.onNodeWithText("导入与管理").performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("跨设备同步与备份"))
         compose.onNodeWithText("跨设备同步与备份").assertIsDisplayed()
         compose.onNodeWithText("导出备份").assertIsDisplayed()
         screenshot("library-320-light")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.onNodeWithText("返回我的歌单").performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("新建歌单"))
         compose.onNodeWithText("新建歌单").performClick()
         compose.onNodeWithText("歌单名称").performTextInput("原生操作测试")

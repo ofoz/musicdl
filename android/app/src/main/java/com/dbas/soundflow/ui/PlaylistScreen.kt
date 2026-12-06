@@ -1,5 +1,6 @@
 package com.dbas.soundflow.ui
 
+import androidx.activity.compose.BackHandler
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -7,7 +8,6 @@ import android.util.Base64
 import org.json.JSONObject
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -90,12 +90,9 @@ import androidx.compose.foundation.horizontalScroll
 @Composable
 fun PlaylistScreen(vm: AppViewModel) {
     val playlists by vm.playlists.collectAsState()
-    val parseResult by vm.parseResult.collectAsState()
-    val parseLoading by vm.parseLoading.collectAsState()
-    val syncMessage by vm.syncMessage.collectAsState()
-    val context = LocalContext.current
     var link by remember { mutableStateOf("") }
     var expanded by remember { mutableStateOf(setOf<String>()) }
+    var management by rememberSaveable { mutableStateOf(false) }
 
     var editing by remember { mutableStateOf<Playlist?>(null) }
     var create by remember { mutableStateOf(false) }
@@ -118,19 +115,94 @@ fun PlaylistScreen(vm: AppViewModel) {
             clearAll = false; deleteTarget = null
         }) { Text("确认删除") } }, dismissButton = { SoftButton(onClick = { clearAll = false; deleteTarget = null }) { Text("取消") } })
 
+    if (management) {
+        BackHandler { management = false }
+        PlaylistManagement(vm, link, { link = it }, { management = false })
+        return
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 130.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { SectionTitle("导入歌单") }
-            DownloadsButton(vm)
-        } }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SectionTitle("我的歌单（${playlists.size}）") }
+                DownloadsButton(vm)
+                ThemeButton(vm)
+            }
+            var sortMenu by remember { mutableStateOf(false) }
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoftButton(onClick = { name = ""; create = true }) { Text("新建歌单") }
+                SoftButton(onClick = { management = true }) { Text("导入与管理") }
+                Box {
+                    SoftButton(onClick = { sortMenu = true }) { Text(vm.playlistSort.label) }
+                    AdaptiveDropdownMenu(sortMenu, { sortMenu = false }) {
+                        PlaylistSort.entries.forEach { mode -> DropdownMenuItem(text = { Text(mode.label) }, onClick = { vm.setSort(mode); sortMenu = false }) }
+                    }
+                }
+                SoftButton(onClick = { clearAll = true }, enabled = playlists.isNotEmpty()) { Text("清空全部") }
+                BatchDownloadButton(vm, "我的全部歌单", playlists.flatMap { it.tracks })
+            }
+        }
+        if (playlists.isEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SoftButton(onClick = { management = true }) { Text("导入歌单") }
+                        Text(
+                            "还没有歌单，输入同步码或导入歌单链接",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+        items(sortedPlaylists(playlists, vm.playlistSort), key = { it.stableKey }) { playlist ->
+            PlaylistCard(
+                playlist = playlist,
+                expanded = expanded.contains(playlist.stableKey),
+                onToggle = {
+                    expanded = if (expanded.contains(playlist.stableKey)) expanded - playlist.stableKey
+                    else expanded + playlist.stableKey
+                },
+                onPlay = { vm.playFromPlaylist(playlist, 0) },
+                onPlayIndex = { vm.playFromPlaylist(playlist, it) },
+                onDelete = { deleteTarget = playlist },
+                onRename = { editing = playlist; name = playlist.name },
+                onFavorite = { vm.favoriteTarget = it },
+                onRetry = { vm.retryPlaylistImport(playlist) },
+                downloadEnabled = vm.allowDownloads,
+                onDownload = { vm.requestPlaylistDownload(playlist) },
+                onDownloadTrack = { vm.requestDownload(it.songName, listOf(it)) }
+            )
+        }
+    }
+}
+
+/** 内容页与管理页分开，已有歌单无需经过账号和导入表单。 */
+@Composable
+private fun PlaylistManagement(vm: AppViewModel, link: String, onLink: (String) -> Unit, onBack: () -> Unit) {
+    val parseResult by vm.parseResult.collectAsState()
+    val parseLoading by vm.parseLoading.collectAsState()
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { SectionTitle("导入与管理") }
+                SoftButton(onClick = onBack) { Text("返回我的歌单") }
+            }
+        }
         item { PlatformAccountCard(vm) }
         item { SyncImportCard(vm) }
         item { BackupCard(vm) }
-        item { ImportCard(vm, link, { link = it }) }
+        item { ImportCard(vm, link, onLink) }
 
         // 解析结果预览
         if (parseLoading) {
@@ -183,57 +255,6 @@ fun PlaylistScreen(vm: AppViewModel) {
             }
         }
 
-        item {
-            SectionTitle("我的歌单（${playlists.size}）")
-            var sortMenu by remember { mutableStateOf(false) }
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SoftButton(onClick = { name = ""; create = true }) { Text("新建歌单") }
-                Box {
-                    SoftButton(onClick = { sortMenu = true }) { Text(vm.playlistSort.label) }
-                    AdaptiveDropdownMenu(sortMenu, { sortMenu = false }) {
-                        PlaylistSort.entries.forEach { mode -> DropdownMenuItem(text = { Text(mode.label) }, onClick = { vm.setSort(mode); sortMenu = false }) }
-                    }
-                }
-                SoftButton(onClick = { clearAll = true }, enabled = playlists.isNotEmpty()) { Text("清空全部") }
-                BatchDownloadButton(vm, "我的全部歌单", playlists.flatMap { it.tracks })
-                ThemeButton(vm)
-            }
-        }
-        if (playlists.isEmpty()) {
-            item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 36.dp), Alignment.Center) {
-                        Text(
-                            "还没有歌单，输入同步码或导入歌单链接",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-        items(sortedPlaylists(playlists, vm.playlistSort), key = { it.stableKey }) { playlist ->
-            PlaylistCard(
-                playlist = playlist,
-                expanded = expanded.contains(playlist.stableKey),
-                onToggle = {
-                    expanded = if (expanded.contains(playlist.stableKey)) expanded - playlist.stableKey
-                    else expanded + playlist.stableKey
-                },
-                onPlay = { vm.playFromPlaylist(playlist, 0) },
-                onPlayIndex = { vm.playFromPlaylist(playlist, it) },
-                onDelete = { deleteTarget = playlist },
-                onRename = { editing = playlist; name = playlist.name },
-                onFavorite = { vm.favoriteTarget = it },
-                onRetry = { vm.retryPlaylistImport(playlist) },
-                downloadEnabled = vm.allowDownloads,
-                onDownload = { vm.requestPlaylistDownload(playlist) },
-                onDownloadTrack = { vm.requestDownload(it.songName, listOf(it)) }
-            )
-        }
     }
 }
 
@@ -256,7 +277,6 @@ private fun PlatformAccountCard(vm: AppViewModel) {
     }
 
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .35f)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -458,7 +478,6 @@ private fun SyncImportCard(vm: AppViewModel) {
     val submit = { if (valid && !loading) vm.importSync(input) }
 
     Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .35f)),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface
@@ -624,7 +643,7 @@ private fun PlaylistCard(
             }
             AnimatedVisibility(visible = expanded) {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(color = LocalWebColors.current.border.copy(alpha = .28f), thickness = .5.dp)
                     playlist.tracks.forEachIndexed { i, track ->
                         Row(
                             verticalAlignment = Alignment.CenterVertically,

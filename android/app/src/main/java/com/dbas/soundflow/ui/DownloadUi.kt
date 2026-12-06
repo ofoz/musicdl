@@ -25,14 +25,16 @@ import com.dbas.soundflow.data.*
 
 @Composable
 fun TrackDownloadButton(vm: AppViewModel, track: Track) {
-    if (vm.allowDownloads) SoftIconButton(onClick = { vm.requestDownload(track.songName, listOf(track)) }) {
+    if (vm.allowDownloads) SoftIconButton(onClick = { vm.requestDownload(track.songName, listOf(track)) },
+        modifier = Modifier.size(40.dp), borderless = true) {
         Icon(Icons.Rounded.Download, "下载《${track.songName}》", Modifier.size(18.dp))
     }
 }
 
 @Composable
 fun BatchDownloadButton(vm: AppViewModel, title: String, tracks: List<Track>) {
-    if (vm.allowDownloads) SoftIconButton(onClick = { vm.requestDownload(title, tracks) }, enabled = tracks.isNotEmpty()) {
+    if (vm.allowDownloads) SoftIconButton(onClick = { vm.requestDownload(title, tracks) },
+        modifier = Modifier.size(40.dp), enabled = tracks.isNotEmpty(), borderless = true) {
         Icon(Icons.Rounded.Download, "批量下载$title", Modifier.size(18.dp))
     }
 }
@@ -147,7 +149,7 @@ internal fun DownloadsPanel(items: List<AppViewModel.DownloadItem>, enabled: Boo
                                 else if (record.status != "done" && enabled) SoftButton(onClick = { onRetry(record.track) }) { Text("重试") }
                             }
                         }
-                        HorizontalDivider(color = LocalWebColors.current.border)
+                        HorizontalDivider(color = LocalWebColors.current.border.copy(alpha = .28f), thickness = .5.dp)
                     }
                 }
             }

@@ -98,8 +98,12 @@ class OfflineNetworkDeviceTest {
     @Test fun playlistPageShowsFriendlyDialogAndKeepsSavedLibrary() {
         compose.onNodeWithText("知道了").performClick()
         compose.onNodeWithText("我的歌单").performClick()
+        compose.onNodeWithTag("network-failure-dialog").assertDoesNotExist()
+        compose.onNodeWithText("导入与管理").performClick()
         compose.waitUntil(60000) { vm.accountUi.value.message == NetworkErrors.MESSAGE && !vm.accountUi.value.loading }
         verifyDialogInBothThemes("library")
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.onNodeWithText("返回我的歌单").performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("历史导入任务"))
         compose.onNodeWithText("历史导入任务").assertIsDisplayed()
         assertNoTechnicalDetails()

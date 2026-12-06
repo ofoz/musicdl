@@ -439,13 +439,12 @@ function renderChartCards() {
   chartsCatalog.filter(chart => chartPlatformId(chart) === selectedChartPlatform).forEach(chart => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'soft-action soft-action--card chart-card text-left';
+    button.className = 'soft-action chart-card';
     button.dataset.tone = chart.tone || ({ 'qq-hot': 'mint', 'qq-rising': 'teal', 'qq-new': 'sage', 'qq-popular': 'forest' })[chart.id] || 'mint';
     button.setAttribute('aria-pressed', String(chart.id === selectedChart?.id));
     button.setAttribute('aria-label', '查看' + chart.title);
-    button.innerHTML = `<span class="chart-card__title block text-xl sm:text-2xl font-bold">${escapeHtml(chart.title)}</span>
-      <span class="chart-card__subtitle block mt-1 text-[11px] sm:text-xs">${escapeHtml(chart.subtitle)}</span>
-      <span class="chart-card__meta block mt-4 text-[10px] sm:text-xs">${escapeHtml(chart.source_label || 'QQ音乐')} · ${chart.id === selectedChart?.id ? '正在查看' : '点击查看'}</span>`;
+    button.innerHTML = `<span class="chart-card__title">${escapeHtml(chart.title)}</span>
+      <span class="sr-only">${chart.id === selectedChart?.id ? '正在查看' : '点击查看'}</span>`;
     button.onclick = () => selectChart(chart);
     chartsGrid.appendChild(button);
   });
@@ -499,8 +498,8 @@ function renderChartDetail(detail) {
     button.setAttribute('aria-label', `播放 ${track.song_name} ${track.singers}`);
     button.innerHTML = `<span class="w-6 shrink-0 font-mono text-sm ${index < 3 ? 'font-bold text-emerald-600' : 'text-slate-400'}">${index + 1}</span>
       <img class="w-11 h-11 rounded-lg object-cover bg-slate-100 shrink-0" loading="lazy" src="${escapeHtml(track.cover_url || '')}" alt="">
-      <span class="flex-1 min-w-0"><span class="block truncate text-sm font-medium text-slate-800">${escapeHtml(track.song_name)}</span>
-      <span class="block truncate text-xs text-slate-500 mt-1">${escapeHtml(track.singers)}</span></span>
+      <span class="flex-1 min-w-0"><span class="chart-track-title">${escapeHtml(track.song_name)}</span>
+      <span class="chart-track-artist">${escapeHtml(track.singers)}</span></span>
       <span class="text-[11px] text-slate-400 shrink-0">${escapeHtml(track.duration)}</span>
       <svg class="w-4 h-4 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>`;
     button.onclick = () => playChartTrack(index);
@@ -1203,13 +1202,13 @@ function appendTrackRow(track, index) {
 
   const isFromPlaylist = Boolean(track.from_playlist || state.tracksSource === 'playlist');
   const downloadBtnHtml = (!DOWNLOAD_ENABLED || isFromPlaylist) ? '' : `
-        <button class="soft-action row-download-btn soft-action--icon" title="下载音频">
+        <button class="soft-action row-download-btn soft-action--icon soft-action--subtle" title="下载音频">
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
         </button>
   `;
   const faved = isTrackFaved(track);
   const favBtnHtml = `
-        <button class="soft-action row-fav-btn soft-action--icon"
+        <button class="soft-action row-fav-btn soft-action--icon soft-action--subtle"
                 data-faved="${faved ? '1' : '0'}" aria-pressed="${faved ? 'true' : 'false'}"
                 title="${faved ? FAV_TITLE_ON : FAV_TITLE_OFF}" aria-label="收藏到歌单">
           <svg class="w-4 h-4" fill="${faved ? 'currentColor' : 'none'}" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"/></svg>
@@ -1220,8 +1219,8 @@ function appendTrackRow(track, index) {
     <td class="py-2.5 sm:py-3 px-2 sm:px-3 text-center text-slate-400 text-[11px] sm:text-xs font-mono whitespace-nowrap">${index + 1}</td>
     <td class="py-2.5 sm:py-3 px-3 sm:px-4 font-medium text-slate-800">
       <div class="min-w-0">
-        <div class="text-xs sm:text-sm font-medium text-slate-800 hover:text-emerald-600 transition break-words" title="${escapeHtml(track.song_name)}">${escapeHtml(track.song_name)}</div>
-        <div class="text-[11px] text-slate-500 sm:hidden flex flex-wrap items-center gap-1.5 mt-0.5">
+        <div class="search-track-title font-medium text-slate-800" title="${escapeHtml(track.song_name)}">${escapeHtml(track.song_name)}</div>
+        <div class="search-track-meta text-slate-500 sm:hidden flex flex-wrap items-center gap-1.5 mt-0.5">
           <span class="truncate max-w-[140px]">${escapeHtml(track.singers)}</span>
           <span class="text-[10px] px-1 py-0.2 rounded bg-emerald-50/90 text-emerald-800 border border-emerald-200/60 font-mono">${track.source_short}</span>
           <span class="mobile-quality-badge inline-flex items-center">${getMobileQualityBadgeHtml(track)}</span>
@@ -3693,6 +3692,10 @@ function updateParsingGuard() {
 
 function openPlaylistsModal() {
   myPlaylistsModal.classList.remove('hidden');
+  const management = document.getElementById('playlistManagementPanel');
+  if (management) management.open = getMyPlaylists().length === 0;
+  const content = document.getElementById('playlistModalContent');
+  if (content) content.scrollTop = 0;
   try {
     renderMyPlaylistsCards();
   } catch (err) {
@@ -3708,6 +3711,21 @@ function closePlaylistsModal() {
   }
 }
 
+// 表单保留原节点，折叠与重排不会重置账号、同步或导入中的状态。
+function openPlaylistManagement() {
+  const panel = document.getElementById('playlistManagementPanel');
+  if (!panel) return;
+  panel.open = true;
+  const content = document.getElementById('playlistModalContent');
+  if (content) content.scrollTo({ top: 0, behavior: 'smooth' });
+}
+const playlistManagementBtn = document.getElementById('playlistManagementBtn');
+if (playlistManagementBtn) playlistManagementBtn.onclick = openPlaylistManagement;
+const playlistManagementPanel = document.getElementById('playlistManagementPanel');
+if (playlistManagementPanel) playlistManagementPanel.addEventListener('toggle', () => {
+  if (playlistManagementBtn) playlistManagementBtn.setAttribute('aria-expanded', String(playlistManagementPanel.open));
+});
+
 myPlaylistsBtn.onclick = openPlaylistsModal;
 closePlaylistsModalBtn.onclick = closePlaylistsModal;
 
@@ -3716,6 +3734,7 @@ const emptyStateImportBtn = document.getElementById('emptyStateImportBtn');
 if (emptyStateImportBtn) {
   emptyStateImportBtn.addEventListener('click', () => {
     openPlaylistsModal();
+    openPlaylistManagement();
     if (modalPlaylistUrlInput) {
       setTimeout(() => {
         try {
@@ -3806,7 +3825,7 @@ function renderMyPlaylistsCards() {
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
         </svg>
         <div class="text-sm font-semibold text-slate-700 mb-1">暂未收录任何歌单</div>
-        <p class="text-xs text-slate-500">在上方粘贴网易云音乐、QQ音乐、酷狗等歌单链接，添加后任务将在后台自动并发解析</p>
+        <p class="text-xs text-slate-500">打开上方「导入与管理」，粘贴歌单链接或输入同步码，即可添加歌单</p>
       </div>
     `;
     return;

@@ -5,9 +5,7 @@ import android.media.ToneGenerator
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectableGroup
@@ -25,7 +23,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -85,7 +82,7 @@ internal fun RandomPlaylistPanel(
     val palette = LocalWebColors.current
     val choosing = state.phase == "choose"
     Surface(modifier.widthIn(max = 460.dp).fillMaxWidth().testTag("random-playlist-dialog"),
-        shape = RoundedCornerShape(22.dp), color = palette.panel, border = BorderStroke(1.dp, palette.border)) {
+        shape = RoundedCornerShape(22.dp), color = palette.panel) {
         Column(Modifier.padding(20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Casino, null, Modifier.size(18.dp), tint = palette.brandText)
@@ -137,7 +134,6 @@ internal fun RandomPlaylistPanel(
                                 cameraDistance = 12 * density
                             }.then(if (onDownload != null && (!revealed || winner)) Modifier.clickable { onDownload(playlist) } else Modifier)
                                 .clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surface)
-                                .border(if (winner && revealed) 2.dp else 1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
                                 .padding(3.dp)) {
                                 Box(Modifier.fillMaxWidth().height(58.dp).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) {
                                     Text("♫", style = MaterialTheme.typography.headlineMedium)
@@ -161,7 +157,7 @@ internal fun RandomPlaylistPanel(
                     Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.bodySmall, color = palette.muted)
                 if (state.phase == "error") SoftButton(onClick = { onSource(state.network) }) { Text("重新选择来源") }
             }
-            HorizontalDivider(color = palette.border)
+            HorizontalDivider(color = palette.border.copy(alpha = .28f), thickness = .5.dp)
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.VolumeUp, null, Modifier.size(18.dp), tint = palette.muted)
                 Spacer(Modifier.width(8.dp))
@@ -170,8 +166,8 @@ internal fun RandomPlaylistPanel(
                 Switch(soundEnabled, { onSound() }, Modifier.testTag("draw-sound")
                     .semantics { contentDescription = "抽取音效" }, colors = SwitchDefaults.colors(
                         checkedThumbColor = palette.brandText, checkedTrackColor = palette.actionSelected,
-                        checkedBorderColor = palette.actionSelectedBorder, uncheckedThumbColor = palette.muted,
-                        uncheckedTrackColor = palette.input, uncheckedBorderColor = palette.border))
+                        checkedBorderColor = Color.Transparent, uncheckedThumbColor = palette.muted,
+                        uncheckedTrackColor = palette.input, uncheckedBorderColor = Color.Transparent))
             }
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 SoftButton(onClose, Modifier.weight(1f), visualHeight = 40.dp,
@@ -231,9 +227,7 @@ private fun RecordSleeves(modifier: Modifier = Modifier) {
                 y = if (front) (-3).dp else 8.dp)
                 .size(if (front) 111.dp else 98.dp, if (front) 124.dp else 111.dp)
                 .graphicsLayer { rotationZ = when (index) { 0 -> -14f; 1 -> 14f; else -> -3f } }
-                .shadow(6.dp, shape, ambientColor = palette.shadow, spotColor = palette.shadow)
-                .clip(shape).background(Brush.linearGradient(colors))
-                .border(1.dp, palette.border, shape).padding(10.dp)) {
+                .clip(shape).background(Brush.linearGradient(colors)).padding(10.dp)) {
                 Canvas(Modifier.fillMaxWidth().aspectRatio(1f)) {
                     val radius = size.minDimension / 2f - 1.dp.toPx()
                     drawCircle(palette.brandText.copy(alpha = .45f), radius, style = Stroke(1.dp.toPx()))

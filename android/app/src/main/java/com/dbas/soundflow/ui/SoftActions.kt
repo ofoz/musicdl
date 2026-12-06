@@ -4,9 +4,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,11 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
@@ -34,7 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 
-/** 30dp 可见外框与至少 40dp 触控分离，颜色和状态全部取自共用色板。 */
+/** 30dp 无描边可见表面与至少 40dp 触控分离，颜色和状态全部取自共用色板。 */
 @Composable
 fun SoftButton(
     onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
@@ -48,23 +42,14 @@ fun SoftButton(
     val hovered by interaction.collectIsHoveredAsState()
     val focused by interaction.collectIsFocusedAsState()
     val text = if (enabled) palette.actionText else palette.disabledText
-    val border = when { focused -> palette.actionFocus; selected && !neutralSelection -> palette.actionSelectedBorder; else -> palette.actionBorder }
-    val fill = when { pressed && enabled -> palette.actionActive; selected && !neutralSelection -> palette.actionSelected; hovered && enabled -> palette.actionHover; else -> null }
-    val stops = fill?.let { listOf(it, it) } ?: listOf(palette.actionStart, palette.actionEnd)
     val shape = RoundedCornerShape(8.dp)
     Layout(modifier = modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
         .semantics { this.selected = selected }
         .clickable(enabled = enabled, role = Role.Button, interactionSource = interaction, indication = null, onClick = onClick),
         content = {
         Row(Modifier.defaultMinSize(minWidth = 28.dp, minHeight = visualHeight)
-            .shadow(if (enabled) 1.dp else 0.dp, shape, ambientColor = palette.shadow, spotColor = palette.shadow)
-            .clip(shape).background(Brush.verticalGradient(stops))
-            .border(1.dp, border.copy(alpha = if (enabled) 1f else .5f), shape)
-            .drawWithContent {
-                drawContent()
-                if (enabled) drawLine(palette.highlight, Offset(7.dp.toPx(), 1.dp.toPx()),
-                    Offset(size.width - 7.dp.toPx(), 1.dp.toPx()), strokeWidth = 1.dp.toPx())
-            }.padding(contentPadding),
+            .clip(shape)
+            .padding(contentPadding),
             horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
             CompositionLocalProvider(LocalContentColor provides text) {
                 ProvideTextStyle(MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)) { content() }
@@ -120,8 +105,9 @@ fun webInputColors(): TextFieldColors {
     val palette = LocalWebColors.current
     return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = palette.input, unfocusedContainerColor = palette.input,
-        disabledContainerColor = palette.input, focusedBorderColor = palette.actionFocus,
-        unfocusedBorderColor = palette.border, focusedTextColor = palette.text,
+        disabledContainerColor = palette.input, focusedBorderColor = Color.Transparent,
+        unfocusedBorderColor = Color.Transparent, disabledBorderColor = Color.Transparent,
+        focusedTextColor = palette.text,
         unfocusedTextColor = palette.text, focusedLabelColor = palette.brandText,
         unfocusedLabelColor = palette.muted, cursorColor = palette.brandText
     )

@@ -30,16 +30,16 @@ data class WebColors(val dark: Boolean) {
     val secondaryText = if (dark) Color(0xFFC2CEC3) else Color(0xFF4A5E50)
     val muted = if (dark) Color(0xFFA1ABA3) else Color(0xFF686F68)
     val brandText = if (dark) Color(0xFFB3C8B7) else BrandDark
-    val actionStart = if (dark) Color(0xFF2B322D) else Color(0xFFF9FAF5)
-    val actionEnd = if (dark) Color(0xFF252C27) else Color(0xFFECEFE7)
-    val actionBorder = border
+    val actionStart = Color.Transparent
+    val actionEnd = Color.Transparent
+    val actionBorder = Color.Transparent
     val actionText = secondaryText
-    val actionHover = if (dark) Color(0xFF343E36) else Color(0xFFE3E8DE)
-    val actionActive = if (dark) Color(0xFF3B483E) else Color(0xFFDCE4D8)
-    val actionSelected = actionHover
+    val actionHover = Color.Transparent
+    val actionActive = Color.Transparent
+    val actionSelected = Color.Transparent
     val actionSelectedBorder = if (dark) Color(0xFF687E6C) else Color(0xFF8A9E8D)
     val actionFocus = brandText
-    val highlight = Color.White.copy(alpha = if (dark) .043f else .79f)
+    val highlight = Color.Transparent
     val shadow = Color.Black.copy(alpha = if (dark) .15f else .045f)
     val disabledText = if (dark) Color(0xFF737D75) else Color(0xFF92978F)
     val theater = if (dark) Color(0xFF111513) else Color(0xFFEEEEE8)

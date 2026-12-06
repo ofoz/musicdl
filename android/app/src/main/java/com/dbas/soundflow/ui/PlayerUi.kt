@@ -7,7 +7,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -22,7 +21,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -54,39 +52,18 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.random.Random
 
-/** 底部播放条与 Web 一样使用平面面板、薄边框及统一控制按钮。 */
+/** 底部播放条突出歌曲与播放键，保留下载、队列和细进度线。 */
 @Composable
 fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
     val state by vm.player.state.collectAsState()
     val track = state.currentTrack ?: return
-    val palette = LocalWebColors.current
     var queue by remember { mutableStateOf(false) }
     val position by produceState(vm.player.currentPositionMs(), track.lyricKey()) {
         while (true) { value = vm.player.currentPositionMs(); delay(500) }
     }
     val progress = if (state.durationMs > 0) (position.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
-    val shape = RoundedCornerShape(12.dp)
-    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-        .shadow(3.dp, shape, ambientColor = palette.shadow, spotColor = palette.shadow)
-        .clip(shape).background(palette.panel).border(1.dp, palette.border, shape)
-        .drawWithContent {
-            drawContent()
-            drawLine(palette.brandText, Offset(10.dp.toPx(), size.height - 1.dp.toPx()),
-                Offset(10.dp.toPx() + (size.width - 20.dp.toPx()) * progress, size.height - 1.dp.toPx()), 2.dp.toPx())
-        }.clickable { vm.openFullPlayer() }.padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        CoverImage(track, Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)))
-        Column(Modifier.weight(1f)) {
-            Text(track.songName, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.singers, fontSize = 11.sp, color = palette.muted,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        TrackDownloadButton(vm, track)
-        SoftIconButton(onClick = vm.player::toggle) {
-            Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停")
-        }
-        SoftIconButton(onClick = { queue = true }) { Icon(Icons.Rounded.QueueMusic, "迷你播放器队列") }
-    }
+    MiniPlayerContent(track, state.isPlaying, progress, vm::openFullPlayer, vm.player::toggle,
+        { queue = true }, { TrackDownloadButton(vm, track) }, modifier)
     if (queue) AdaptiveAlertDialog(onDismissRequest = { queue = false }, title = { Text("播放队列（${state.queueSize}）") },
         text = { LazyColumn(Modifier.heightIn(max = 400.dp)) {
             itemsIndexed(state.queue) { index, item ->
@@ -94,6 +71,41 @@ fun MiniPlayerBar(vm: AppViewModel, modifier: Modifier = Modifier) {
             }
         } }, confirmButton = { SoftButton(onClick = { queue = false }) { Text("关闭") } },
         dismissButton = { BatchDownloadButton(vm, "播放队列", state.queue) })
+}
+
+/** 与真实播放条共用布局，便于验证窄屏及大字体下的操作与点击范围。 */
+@Composable
+internal fun MiniPlayerContent(
+    track: Track, isPlaying: Boolean, progress: Float, onOpen: () -> Unit,
+    onToggle: () -> Unit, onQueue: () -> Unit, download: @Composable () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalWebColors.current
+    val shape = RoundedCornerShape(12.dp)
+    Row(modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)
+        .clip(shape).background(palette.panel)
+        .drawWithContent {
+            drawContent()
+            drawLine(palette.brandText, Offset(10.dp.toPx(), size.height - 1.dp.toPx()),
+                Offset(10.dp.toPx() + (size.width - 20.dp.toPx()) * progress.coerceIn(0f, 1f),
+                    size.height - 1.dp.toPx()), 2.dp.toPx())
+        }.clickable(onClick = onOpen).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        CoverImage(track, Modifier.size(36.dp).clip(RoundedCornerShape(6.dp)))
+        Column(Modifier.weight(1f)) {
+            Text(track.songName, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = palette.text,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(track.singers, fontSize = 12.sp, color = palette.muted,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        download()
+        SoftIconButton(onClick = onToggle, iconSize = 22.dp) {
+            Icon(if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "播放/暂停")
+        }
+        SoftIconButton(onClick = onQueue, modifier = Modifier.size(40.dp), borderless = true) {
+            Icon(Icons.Rounded.QueueMusic, "迷你播放器队列", Modifier.size(20.dp))
+        }
+    }
 }
 
 @Composable
@@ -255,11 +267,10 @@ private fun CoverCard(track: Track, playing: Boolean, modifier: Modifier, size: 
     val transition = rememberInfiniteTransition(label = "封面呼吸")
     val breath by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(1800), RepeatMode.Reverse), label = "封面光晕")
     Column(modifier.testTag("player-cover"), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CoverImage(track, Modifier.size(size).shadow(if (playing) (12 + 8 * breath).dp else 12.dp, RoundedCornerShape(24.dp),
-            ambientColor = Brand.copy(alpha = .3f), spotColor = Color(0xFF062E26).copy(alpha = .3f)).clip(RoundedCornerShape(24.dp)))
+        CoverImage(track, Modifier.size(size).clip(RoundedCornerShape(24.dp)))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (track.sourceLabel.isNotBlank()) Text(track.sourceLabel, Modifier.clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surface).border(1.dp, LocalWebColors.current.actionBorder, RoundedCornerShape(20.dp))
+                .background(Color.Transparent)
                 .padding(horizontal = 10.dp, vertical = 3.dp), fontSize = 11.sp, color = LocalWebColors.current.text)
             QualityBadge(track.qualityLabel.ifBlank { track.ext.uppercase() + if (track.lossless) " 无损" else "" })
         }

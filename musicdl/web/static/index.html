@@ -27,14 +27,14 @@
       }
     }
   </script>
-  <link rel="stylesheet" href="/static/style.css?v=20261204_sync_panel">
+  <link rel="stylesheet" href="/static/style.css?v=20261206_borderless_elements">
   <link rel="stylesheet" href="/static/random-playlist.css?v=20261204_buttons3">
-  <link rel="stylesheet" href="/static/buttons.css?v=20261204_transparent_brand">
+  <link rel="stylesheet" href="/static/buttons.css?v=20261206_borderless_elements">
 </head>
 <body class="bg-gradient-to-br from-[#f8fafc] via-[#f0fdf4]/50 to-[#f0fdfa]/70 text-slate-800 min-h-screen flex flex-col font-sans selection:bg-emerald-500 selection:text-white pb-28">
 
-  <!-- 顶部导航栏 (清爽半透毛玻璃) -->
-  <header class="border-b border-slate-200/80 bg-white/80 backdrop-blur-xl sticky top-0 z-40 shadow-sm shadow-emerald-950/5">
+  <!-- 顶部导航栏与页面共用底色，减少表面明度差。 -->
+  <header class="border-b sticky top-0 z-40">
     <div class="max-w-7xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex flex-nowrap items-center justify-between gap-2 sm:gap-4">
       
       <!-- 品牌 Logo (左侧) — 点击随时回到主页 -->
@@ -47,7 +47,7 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
             </svg>
           </span>
-          <span id="brandLogoText" class="hidden min-[360px]:inline font-bold text-base sm:text-lg tracking-tight bg-gradient-to-r from-slate-900 via-emerald-950 to-teal-800 bg-clip-text text-transparent whitespace-nowrap">SoundFlow</span>
+          <span id="brandLogoText" class="hidden min-[360px]:inline font-bold text-base sm:text-lg tracking-tight whitespace-nowrap">SoundFlow</span>
         </button>
         <!-- 日间 / 夜间主题切换 (紧随品牌名) -->
         <button id="themeToggleBtn" class="soft-action flex items-center justify-center shrink-0 select-none soft-action--icon soft-action--borderless" title="切换夜间模式" aria-label="切换夜间模式">
@@ -96,7 +96,7 @@
       <div class="relative max-w-3xl mx-auto">
         <div class="relative flex items-center">
           <input type="text" id="searchInput" placeholder="搜索歌曲名、歌手、专辑 (例如: 周杰伦 / 晴天 / 孤勇者)..." 
-                 class="w-full bg-white border border-slate-200 rounded-2xl py-3.5 pl-12 pr-32 sm:pr-36 text-base text-slate-800 placeholder-slate-400 focus:outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-400/15 shadow-sm transition-all">
+                 class="w-full rounded-2xl py-3.5 pl-12 pr-32 sm:pr-36 text-base text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-4 focus:ring-emerald-400/15 transition-all">
           <div class="absolute left-4 text-emerald-600/70">
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -108,14 +108,14 @@
         </div>
       </div>
 
-      <!-- 音源筛选芯片区 (浅青白瓷折叠卡片，默认收起，点击展开) -->
-      <div class="w-full bg-white/90 border border-slate-200/80 rounded-2xl shadow-sm backdrop-blur-md overflow-hidden transition-all">
+      <!-- 音源筛选采用低明度表面，默认收起，点击展开。 -->
+      <div id="sourceSelectionPanel" class="w-full rounded-2xl overflow-hidden transition-all">
         <!-- 手风琴标题栏 (默认收起，点击展开/收起) -->
-        <div id="sourcesToggleHeader" class="flex items-center justify-between p-3.5 sm:p-4 cursor-pointer hover:bg-slate-50/80 transition select-none">
+        <div id="sourcesToggleHeader" class="flex items-center justify-between p-3.5 sm:p-4 cursor-pointer transition select-none">
           <div class="flex items-center gap-2">
             <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
             <span class="font-semibold text-xs sm:text-sm text-slate-700">活跃音源选择</span>
-            <span id="sourcesCountBadge" class="text-[11px] text-emerald-700 font-medium bg-emerald-50 border border-emerald-200/80 px-2 py-0.5 rounded-full ml-1">已激活 4 个音源</span>
+            <span id="sourcesCountBadge" class="text-[11px] font-medium border px-2 py-0.5 rounded-full ml-1">已激活 4 个音源</span>
           </div>
           <div class="flex items-center gap-1.5 text-xs text-slate-400">
             <span id="sourcesToggleHint" class="text-[11px]">点击展开</span>
@@ -126,7 +126,7 @@
         </div>
 
         <!-- 折叠主体区 (默认 hidden 收起，展开后展示所有音源与快捷全选) -->
-        <div id="sourcesCollapsePanel" class="hidden p-4 pt-1 sm:p-5 sm:pt-1 border-t border-slate-100 space-y-3">
+        <div id="sourcesCollapsePanel" class="hidden p-4 pt-1 sm:p-5 sm:pt-1 space-y-3">
           <div class="flex items-center justify-between text-xs text-slate-500 pt-2">
             <span class="text-[11px]">选择检索曲目的音乐平台来源：</span>
             <div class="flex gap-2">
@@ -160,14 +160,14 @@
             </div>
           </div>
         </div>
-        <div id="chartsGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></div>
-        <div class="bg-white border border-slate-200/80 rounded-2xl overflow-hidden shadow-sm">
-          <div class="flex flex-wrap items-center gap-2 p-4 border-b border-slate-100">
+        <div id="chartsGrid" class="chart-options"></div>
+        <div class="chart-list-panel">
+          <div class="chart-summary">
             <div class="flex-1 min-w-0">
               <h3 id="chartTitle" class="font-bold text-slate-800">音乐榜单</h3>
               <p id="chartMeta" class="mt-1 text-[11px] text-slate-500">点击歌曲即可播放</p>
             </div>
-            <button id="refreshChartBtn" type="button" class="soft-action">刷新</button>
+            <button id="refreshChartBtn" type="button" class="soft-action soft-action--subtle">刷新</button>
             <button id="playChartBtn" type="button" disabled class="soft-action">播放全部</button>
           </div>
           <div id="chartStatus" class="p-5 text-center text-sm text-slate-500" role="status" aria-live="polite">正在获取音乐榜单…</div>
@@ -306,14 +306,14 @@
   </div>
 
   <!-- 底部固定播放控制条 (悬浮白瓷岛屿：控制键与进度条同处一条水平轴) -->
-  <footer class="fixed bottom-0 inset-x-0 bg-white/95 border-t border-slate-200/80 backdrop-blur-2xl z-40 px-3 sm:px-4 py-2 md:py-3 shadow-xl shadow-slate-200/60">
+  <footer id="miniPlayer" class="fixed bottom-0 inset-x-0 bg-white/95 border-t border-slate-200/80 backdrop-blur-2xl z-40 px-3 sm:px-4 py-2 md:py-3 shadow-xl shadow-slate-200/60">
     <div class="max-w-7xl mx-auto flex flex-wrap items-center gap-x-2.5 md:gap-x-4 gap-y-2">
 
       <!-- 曲目信息 (小屏与播放键同排，点击展开沉浸式黑胶大播放器) -->
       <div id="playerTrackInfo" class="order-1 flex items-center gap-2 sm:gap-3 flex-1 md:flex-none md:w-1/4 min-w-0 cursor-pointer group select-none" title="点击展开沉浸式黑胶大播放器">
         <div class="relative w-9 h-9 md:w-11 md:h-11 flex-shrink-0">
           <img id="playerCover" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
-               class="w-9 h-9 md:w-11 md:h-11 rounded-xl object-cover border border-slate-200 shadow-sm group-hover:opacity-85 transition bg-slate-100">
+               class="w-9 h-9 md:w-11 md:h-11 rounded-xl object-cover group-hover:opacity-85 transition bg-slate-100">
           <div class="absolute inset-0 bg-emerald-600/30 rounded-xl opacity-0 group-hover:opacity-100 flex items-center justify-center transition">
             <svg class="w-4 h-4 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"/>
@@ -321,14 +321,14 @@
           </div>
         </div>
         <div class="min-w-0 flex-1 text-left">
-          <div id="playerTitle" class="text-[13px] sm:text-sm font-semibold truncate text-slate-800 group-hover:text-emerald-700 transition">未在播放</div>
-          <div id="playerArtist" class="text-[11px] sm:text-xs text-slate-400 truncate">选择一首歌曲开始聆听</div>
+          <div id="playerTitle" class="text-sm sm:text-base font-semibold truncate text-slate-800 group-hover:text-emerald-700 transition">未在播放</div>
+          <div id="playerArtist" class="text-xs text-slate-400 truncate">选择一首歌曲开始聆听</div>
         </div>
       </div>
 
       <!-- 控制键：小屏紧跟曲目信息，桌面端与进度条同排 -->
       <div class="order-2 flex items-center gap-0.5 md:gap-2 shrink-0">
-        <button id="prevBtn" class="soft-action soft-action--icon" title="上一首" aria-label="上一首">
+        <button id="prevBtn" class="soft-action soft-action--icon soft-action--subtle" title="上一首" aria-label="上一首">
           <svg class="w-[18px] h-[18px]" fill="currentColor" viewBox="0 0 24 24">
             <path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/>
           </svg>
@@ -347,7 +347,7 @@
           </svg>
         </button>
 
-        <button id="nextBtn" class="soft-action soft-action--icon" title="下一首" aria-label="下一首">
+        <button id="nextBtn" class="soft-action soft-action--icon soft-action--subtle" title="下一首" aria-label="下一首">
           <svg class="w-[18px] h-[18px]" fill="currentColor" viewBox="0 0 24 24">
             <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/>
           </svg>
@@ -530,6 +530,21 @@
 
         <!-- 跨设备备份与导出按钮群 (PC端与移动端按需精简呈现) -->
         <div class="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <button id="playlistManagementBtn" type="button" class="soft-action" aria-controls="playlistManagementPanel" aria-expanded="false">导入与管理</button>
+          <button id="closePlaylistsModalBtn" class="soft-action ml-0.5 soft-action--icon" title="关闭窗口">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+        </div>
+      </div>
+
+      <!-- 核心内容滚动区域 -->
+      <div id="playlistModalContent" class="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-4">
+        <details id="playlistManagementPanel" class="playlist-management-panel">
+          <summary>导入与管理 <span>平台账号 · 同步 · 备份</span></summary>
+          <div class="playlist-management-content">
+            <div class="playlist-management-actions">
           <!-- 通用：生成数字同步码 -->
           <button id="exportQrConfigBtn" class="soft-action flex items-center whitespace-nowrap shrink-0" title="生成六位数字同步码，在手机输入即可同步歌单">
             <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -556,16 +571,7 @@
         </button>
           <input type="file" id="importConfigFileInput" accept=".json" class="hidden">
 
-          <button id="closePlaylistsModalBtn" class="soft-action ml-0.5 soft-action--icon" title="关闭窗口">
-            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-          </svg>
-        </button>
-        </div>
-      </div>
-
-      <!-- 核心内容滚动区域 -->
-      <div class="flex-1 overflow-y-auto p-3 sm:p-6 space-y-3 sm:space-y-4">
+            </div>
         
         <!-- 用户须知与隐私声明卡片 (大屏完整展示，手机端极简隐藏，释放绝大部分纵向空间) -->
         <div class="hidden sm:flex p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs items-start gap-2.5">
@@ -573,21 +579,6 @@
           <p class="leading-relaxed text-[11px] text-slate-600">
             本地歌单保存在当前浏览器中；连接平台账号后，登录凭据和同步快照会在服务端加密保存。同步码只传歌单内容。请定期使用右上角<strong>【文件导出】</strong>备份歌单。
           </p>
-        </div>
-
-        <!-- 解析进行中专属强提醒横幅 -->
-        <div id="playlistParsingAlert" class="hidden p-3 rounded-xl bg-rose-50 border-2 border-rose-400 text-xs flex items-center justify-between gap-2 shadow-sm animate-pulse">
-          <div class="flex items-center gap-2 min-w-0">
-            <span class="text-sm">⚠️</span>
-            <div class="min-w-0">
-              <span class="font-bold text-rose-800 text-xs">正在后台并发解析歌单曲目中（请勿关闭或刷新网页）</span>
-              <span class="text-[11px] text-rose-700 block">全部歌单解析完成前请绝对不要关闭或刷新此浏览器窗口</span>
-            </div>
-          </div>
-          <svg class="animate-spin w-4 h-4 text-rose-600 shrink-0" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-          </svg>
         </div>
 
         <details id="accountSyncPanel" class="group rounded-xl bg-emerald-50 border border-emerald-200">
@@ -647,6 +638,9 @@
           </div>
         </div>
 
+          </div>
+        </details>
+
         <!-- 歌单列表主容器 -->
         <div class="space-y-2.5 pt-1">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
@@ -657,7 +651,7 @@
             <div class="flex items-center justify-between sm:justify-end gap-2">
               <span class="text-[11px] text-slate-400 hidden sm:inline">点击歌单可一键载入播放</span>
               <label for="myPlaylistsSortSelect" class="text-[11px] text-slate-500 whitespace-nowrap">排序</label>
-              <select id="myPlaylistsSortSelect" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-300" aria-label="歌单排序方式">
+              <select id="myPlaylistsSortSelect" class="rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-300" aria-label="歌单排序方式">
                 <option value="default">默认顺序</option>
                 <option value="name">名称</option>
                 <option value="tracks">曲目数量</option>
@@ -673,7 +667,20 @@
             <!-- 动态渲染歌单卡片 -->
           </div>
         </div>
-
+        <!-- 解析进行中专属强提醒横幅 -->
+        <div id="playlistParsingAlert" class="hidden p-3 rounded-xl bg-rose-50 border-2 border-rose-400 text-xs flex items-center justify-between gap-2 shadow-sm animate-pulse">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="text-sm">⚠️</span>
+            <div class="min-w-0">
+              <span class="font-bold text-rose-800 text-xs">正在后台并发解析歌单曲目中（请勿关闭或刷新网页）</span>
+              <span class="text-[11px] text-rose-700 block">全部歌单解析完成前请绝对不要关闭或刷新此浏览器窗口</span>
+            </div>
+          </div>
+          <svg class="animate-spin w-4 h-4 text-rose-600 shrink-0" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+        </div>
       </div>
 
     </div>
@@ -1057,9 +1064,9 @@
   <audio id="audioElement" preload="none"></audio>
   <script src="/static/libs/qrcode.min.js"></script>
   <script src="/static/libs/jsQR.min.js"></script>
-  <script src="/static/app.js?v=20261205_runtime_download"></script>
+  <script src="/static/app.js?v=20261206_ui_feedback1"></script>
   <script src="/static/random-playlist.js?v=20261204_theme2"></script>
   <script src="/static/account-handoff.js?v=20261202_qishui6"></script>
-  <script src="/static/accounts.js?v=20261204_session1"></script>
+  <script src="/static/accounts.js?v=20261206_transparent_controls"></script>
 </body>
 </html>

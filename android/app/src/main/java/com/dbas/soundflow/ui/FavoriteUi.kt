@@ -21,7 +21,7 @@ fun FavoriteActions(vm: AppViewModel, track: Track, showManage: Boolean = false)
     val favorite = playlists.isFavorite(track)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TrackDownloadButton(vm, track)
-        SoftIconButton(onClick = { vm.toggleFavorite(track) }) {
+        SoftIconButton(onClick = { vm.toggleFavorite(track) }, modifier = Modifier.size(40.dp), borderless = true) {
             Icon(if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (favorite) "取消收藏" else "收藏到我的私藏", Modifier.size(18.dp))
         }
         if (showManage) SoftIconButton(onClick = { vm.favoriteTarget = track }) { Icon(Icons.Rounded.PlaylistAdd, "选择收藏歌单", Modifier.size(18.dp)) }

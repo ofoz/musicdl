@@ -1,3 +1,13 @@
+/* 网页与安卓共用的暖瓷灰绿／石墨雾绿角色，集中维护表面与文字。 */
+:root {
+  --sf-page: #f3f2ee; --sf-panel: #fbfaf7; --sf-input: #e9eae4;
+  --sf-border: #d8dcd4; --sf-text: #303631; --sf-muted: #686f68; --sf-brand: #526b5c;
+}
+html.dark {
+  --sf-page: #181b1a; --sf-panel: #222624; --sf-input: #222725;
+  --sf-border: #363e38; --sf-text: #e5e8e2; --sf-muted: #a1aba3; --sf-brand: #b3c8b7;
+}
+
 /* SoundFlow 小清新治愈风格专属样式表 (Fresh Mint & Linen Oasis) */
 
 /* 0. 移动端防自动缩放规则 (iOS Safari 规定字号 >= 16px 时不缩放页面) */
@@ -323,16 +333,16 @@ html:not(.fs3d) .fs-lyric-active {
 html.dark {
   color-scheme: dark;
 
-  --dk-bg: #1b2129;
-  --dk-surface: #232a33;
-  --dk-surface-2: #2b333d;
-  --dk-surface-3: #333c47;
-  --dk-border: #3a4551;
-  --dk-border-em: #2f5b4a;
-  --dk-text: #e6ecf3;
-  --dk-text-2: #c3cdd8;
-  --dk-text-3: #a9b5c2;
-  --dk-muted: #8b98a6;
+  --dk-bg: #181b1a;
+  --dk-surface: #222624;
+  --dk-surface-2: #222725;
+  --dk-surface-3: #2b322d;
+  --dk-border: #363e38;
+  --dk-border-em: #363e38;
+  --dk-text: #e5e8e2;
+  --dk-text-2: #c2cec3;
+  --dk-text-3: #a1aba3;
+  --dk-muted: #a1aba3;
 }
 
 /* 页面底色：覆盖 body 上的浅色渐变 */
@@ -344,7 +354,7 @@ html.dark body {
 
 /* 全屏播放器底色与纱幕 */
 html.dark #fullscreenPlayer {
-  background-color: rgba(27, 33, 41, 0.97) !important;
+  background-color: rgba(24, 27, 26, 0.97) !important;
 }
 
 html.dark #fsBgVeil {
@@ -531,9 +541,12 @@ html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
 /* ---------- 输入框 ---------- */
 html.dark input[type="text"],
 html.dark input[type="search"],
-html.dark textarea,
-html.dark select {
+html.dark textarea {
   background-color: var(--dk-surface-2) !important;
+  color: var(--dk-text) !important;
+  border-color: var(--dk-border) !important;
+}
+html.dark select {
   color: var(--dk-text) !important;
   border-color: var(--dk-border) !important;
 }
@@ -589,11 +602,6 @@ html.dark .fs-lyric-line:hover {
 
 html.dark .fs-lyric-active {
   color: #34d399 !important;
-}
-
-/* 品牌字：夜间换成浅色渐变，否则深底上的深色渐变字会消失 */
-html.dark #brandLogoText {
-  background-image: linear-gradient(90deg, #e6ecf3 0%, #a7f3d0 55%, #99f6e4 100%) !important;
 }
 
 /* 黑胶唱片：夜间加重阴影，避免糊在深底上 */
@@ -716,14 +724,14 @@ html.dark .vinyl-disc {
 
 /* ---------- 夜间模式 ---------- */
 html.dark .sf-range {
-  --range-base: #3a4551;
+  --range-base: #363e38;
   --range-fill: #34d399;
   --range-thumb: #6ee7b7;
   --range-halo: rgba(110, 231, 183, 0.16);
 }
 
 html.dark .sf-range--lg {
-  --range-base: #2f5b4a;
+  --range-base: #363e38;
 }
 
 
@@ -1404,7 +1412,7 @@ html:not(.fs3d) #fsSceneMeteors s {
 .charts-home-heading__title { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .charts-home-heading__source { display: flex; align-items: center; gap: 8px; justify-self: end; }
 .charts-home-heading .random-playlist-trigger { justify-self: center; }
-select.chart-platform-select { height: 36px; padding-top: 0; padding-bottom: 0; line-height: normal; border: 1px solid var(--action-border); color: var(--action-text); box-sizing: border-box; flex-shrink: 0; width: 132px; min-width: 132px; max-width: none; cursor: pointer; appearance: none; -webkit-appearance: none; padding-right: 28px; background-color: #f8fbf9; }
+select.chart-platform-select { height: 36px; padding-top: 0; padding-bottom: 0; line-height: normal; border: 0; color: var(--action-text); box-sizing: border-box; flex-shrink: 0; width: 132px; min-width: 132px; max-width: none; cursor: pointer; appearance: none; -webkit-appearance: none; padding-right: 28px; }
 .chart-platform-select, html.dark .chart-platform-select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23718b7e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
@@ -1434,4 +1442,81 @@ html.dark .chart-platform-select option { background: var(--dk-surface); color: 
   .charts-home-heading__source { gap: 4px; }
   .charts-home-heading__source label { font-size: 10px; }
   .charts-home-heading__source .chart-platform-select { width: 90px; min-width: 90px; font-size: 11px !important; }
+}
+
+/* 内容优先：标题、歌曲与播放状态比工具表面更醒目。 */
+body, html.dark body { background: var(--sf-page) !important; color: var(--sf-text) !important; }
+#miniPlayer, #myPlaylistsModal > div, #searchResultsCard {
+  background: var(--sf-panel) !important; box-shadow: none !important;
+}
+body > header { background: var(--sf-page); border-bottom-color: var(--sf-border); box-shadow: none; }
+#searchView > #sourceSelectionPanel, #searchResultsCard, #playlistResultCard, #lyricModal, #miniPlayer, #myPlaylistsModal > div, #qrExportModal > div, #qrScanModal > div, #favModal > div, #downloadModal > div { border: 0 !important; }
+#playlistManagerHeading, .playlist-manager-heading { border-bottom: 0 !important; }
+#playlistModalContent { border: 0 !important; }
+#playerCover, #fsCoverImg { border: 0 !important; box-shadow: none !important; }
+#formatPrefBadge, #chartPlatforms, #myPlaylistsSortSelect { border: 0 !important; background: transparent !important; }
+#brandLogoText { background: none; color: var(--sf-text); }
+#sourceSelectionPanel { background: var(--sf-input); border: 0; box-shadow: none; }
+#sourcesToggleHeader { gap: 8px; white-space: nowrap; }
+#sourcesToggleHeader:hover { background: var(--sf-border); }
+#sourcesCountBadge { background: var(--sf-page); color: var(--sf-muted); border-color: var(--sf-border); }
+#sourcesCollapsePanel { border: 0; }
+.text-slate-800, .text-slate-700 { color: var(--sf-text); }
+.text-slate-500, .text-slate-400 { color: var(--sf-muted); }
+#searchInput { background: var(--sf-input); border: 0 !important; box-shadow: none; color: var(--sf-text); }
+#searchInput:focus { border: 0 !important; }
+#chartsHome:not(.hidden) { display: flex; flex-direction: column; gap: 12px; }
+#chartsHome > :not([hidden]) ~ :not([hidden]) { margin-top: 0; }
+.chart-options { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.chart-card.soft-action { flex-shrink: 0; height: 32px; padding: 0 12px; }
+.chart-card__title { font-size: inherit; font-weight: 500; }
+.chart-card__title::before { display: none; }
+.chart-list-panel { min-width: 0; background: transparent; }
+.chart-summary { display: flex; align-items: center; flex-wrap: nowrap; gap: 8px; padding: 8px 0 12px; }
+#chartTitle { font-size: 19px; font-weight: 650; color: var(--sf-text); }
+#chartMeta { color: var(--sf-muted); }
+#chartTracks { border: 0; }
+#chartTracks > li { border-bottom: 1px solid color-mix(in srgb, var(--sf-border) 38%, transparent); }
+#chartTracks > li:last-child { border-bottom: 0; }
+#resultsTableBody > tr, #playlistTableBody > tr { border-color: color-mix(in srgb, var(--sf-border) 38%, transparent); }
+#resultsTableBody, #playlistTableBody { border-color: transparent !important; }
+#chartTracks .soft-action--row { border-radius: 6px; padding: 8px 0; gap: 10px; }
+.chart-track-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 500; color: var(--sf-text); }
+.chart-track-artist { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 3px; font-size: 12px; color: var(--sf-muted); }
+.search-track-title { font-size: 15px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-track-meta { font-size: 12px; }
+#miniPlayer { border: 0 !important; }
+#miniPlayer #playerCover { border: 0 !important; box-shadow: none !important; }
+#formatPrefBadge { border: 0 !important; background: transparent !important; }
+#chartPlatforms, #myPlaylistsSortSelect { border: 0 !important; box-shadow: none !important; }
+/* 透明选择框仍保留下拉提示箭头。 */
+#chartPlatforms {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23718b7e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 8px center !important;
+  background-size: 12px 12px !important;
+}
+select.chart-platform-select { border: 0 !important; }
+#playerTitle { font-size: 14px; color: var(--sf-text); }
+#playerArtist { font-size: 12px; color: var(--sf-muted); margin-top: 2px; }
+#miniPlayer #playPauseBtn { width: 40px; height: 40px; }
+#miniPlayer #playPauseBtn > svg { width: 22px; height: 22px; }
+.playlist-manager-heading { background: var(--sf-panel); }
+.playlist-management-panel { border-radius: 12px; background: var(--sf-input); padding: 0 12px; }
+.playlist-management-panel > summary { padding: 14px 0; color: var(--sf-text); cursor: pointer; font-size: 14px; font-weight: 600; }
+.playlist-management-panel > summary > span { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--sf-muted); }
+.playlist-management-content { display: flex; flex-direction: column; gap: 12px; padding-bottom: 12px; }
+.playlist-management-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#syncImportDetails > summary, #syncImportDetails label { color: var(--sf-text); }
+@media (min-width: 1024px) and (min-height: 600px) {
+  #playerTitle { font-size: 15px; }
+}
+@media (max-width: 639px) {
+  #miniPlayer .soft-action--icon { width: 40px; height: 40px; }
+  #sourcesCollapsePanel > .flex { flex-wrap: wrap; gap: 8px; }
+  .playlist-management-panel > summary > span { display: block; margin-left: 0; margin-top: 4px; }
+  .search-track-meta { gap: 4px; }
+}
+@media (max-width: 359px) {
+  #sourcesToggleHint { display: none; }
 }

@@ -284,7 +284,7 @@
     if (data.id === 'kugou') section.append(element('p', '使用酷狗音乐标准版 App 扫码；同步歌单，不包含收藏专辑。', 'text-xs text-slate-500'));
     const actions = element('div', '', 'flex flex-wrap items-center gap-2');
     if (data.id === 'qq') {
-      view.channel = element('select', '', 'rounded-lg border p-2 text-xs bg-white text-slate-700');
+      view.channel = element('select', '', 'rounded-lg border p-2 text-xs text-slate-700');
       for (const [value, label] of [['qqmusic', 'QQ 音乐扫码'], ['qq', 'QQ 扫码'], ['wechat', '微信扫码']]) {
         const option = element('option', label); option.value = value; view.channel.append(option);
       }

@@ -3,7 +3,6 @@ package com.dbas.soundflow.ui
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.border
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -162,7 +161,8 @@ fun SearchScreen(vm: AppViewModel) {
 }
 
 @Composable
-fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null, rank: Int? = null) {
+fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Unit)? = null, rank: Int? = null,
+             showSource: Boolean = true, showDuration: Boolean = true) {
     val palette = LocalWebColors.current
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -183,12 +183,13 @@ fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Uni
             }
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(track.songName, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                Text(track.songName, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(Modifier.height(2.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(listOf(track.singers, track.duration, track.sourceShort.ifBlank { track.sourceLabel }).filter { it.isNotBlank() }.joinToString(" · "),
-                        Modifier.weight(1f, fill = false), fontSize = 11.sp, color = palette.muted,
+                    Text(listOf(track.singers, if (showSource) track.sourceShort.ifBlank { track.sourceLabel } else "",
+                        if (showDuration) track.duration else "").filter { it.isNotBlank() }.joinToString(" · "),
+                        Modifier.weight(1f, fill = false), fontSize = 12.sp, color = palette.muted,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (track.lossless) QualityBadge(track.qualityLabel.ifEmpty { "无损" })
                 }
@@ -197,7 +198,7 @@ fun TrackRow(track: Track, onClick: () -> Unit, trailing: (@Composable () -> Uni
                 trailing()
             }
         }
-        androidx.compose.material3.HorizontalDivider(color = palette.border.copy(alpha = .5f), thickness = .5.dp)
+        androidx.compose.material3.HorizontalDivider(color = palette.border.copy(alpha = .28f), thickness = .5.dp)
     }
 }
 
@@ -207,7 +208,6 @@ fun QualityBadge(text: String) {
         Modifier
             .clip(RoundedCornerShape(3.dp))
             .background(LocalWebColors.current.input)
-            .border(.5.dp, LocalWebColors.current.border, RoundedCornerShape(3.dp))
             .padding(horizontal = 3.dp),
     ) {
         Text(

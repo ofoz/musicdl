@@ -1,33 +1,37 @@
 /* 全站功能按钮规范：与「我的歌单」共用外观，布局与交互状态按需扩展。 */
 :root {
-  --action-bg: linear-gradient(125deg, #fbfdfc, #edf7f1);
-  --action-border: #dbe9e2;
-  --action-text: #356452;
-  --action-hover: #e9f4ed;
-  --action-hover-text: #24483b;
-  --action-active: #e1efe7;
-  --action-selected: #e3f1e9;
+  --action-bg: transparent;
+  --action-border: #d8dcd4;
+  --action-text: #4a5e50;
+  --action-hover: transparent;
+  --action-hover-text: #303631;
+  --action-active: transparent;
+  --action-selected: transparent;
   --action-selected-border: #82b49a;
   --action-focus: #6eac91;
-  --action-badge-bg: #deeee4;
+  --action-badge-bg: transparent;
 }
 html.dark {
-  --action-bg: linear-gradient(125deg, var(--dk-surface, #232a33), #24362f);
-  --action-border: #37483f;
-  --action-text: #bfd7ca;
-  --action-hover: #2c3f35;
-  --action-hover-text: #e0eee6;
-  --action-active: #32483b;
-  --action-selected: #30493a;
+  --action-bg: transparent;
+  --action-border: #363e38;
+  --action-text: #c2cec3;
+  --action-hover: transparent;
+  --action-hover-text: #e5e8e2;
+  --action-active: transparent;
+  --action-selected: transparent;
   --action-selected-border: #719d85;
   --action-focus: #89bfa1;
-  --action-badge-bg: #344b3d;
+  --action-badge-bg: transparent;
 }
+/* 所有选择框只移除填充色，保留下拉箭头和选项菜单的可读表面。 */
+select, html.dark select { background-color: transparent !important; }
+button:not(.soft-action) { background: transparent; }
+button, select, input, textarea, img { outline-offset: 2px; }
 .soft-action {
   box-sizing: border-box;
   height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--action-border);
+  border: 0;
   border-radius: 8px;
   background: var(--action-bg);
   color: var(--action-text);
@@ -39,7 +43,7 @@ html.dark {
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: background .18s ease, color .18s ease, border-color .18s ease;
+  transition: background .18s ease, color .18s ease;
 }
 /* 保留 hidden 类和原生 hidden 属性的显隐行为。 */
 .soft-action:not(.hidden):not([hidden]) {
@@ -56,12 +60,14 @@ html.dark {
   background: var(--action-active);
 }
 .soft-action:not(.chart-card):is([aria-pressed="true"], [aria-selected="true"]) {
-  border-color: var(--action-selected-border);
   background: var(--action-selected);
+  color: var(--action-hover-text);
 }
 .soft-action:focus-visible {
-  outline: 2px solid var(--action-focus);
-  outline-offset: 3px;
+  outline: none;
+  background: var(--action-active);
+  color: var(--action-hover-text);
+  font-weight: 600;
 }
 .soft-action:is(:disabled, [aria-disabled="true"]) {
   opacity: .5;
@@ -84,7 +90,14 @@ html.dark {
   --action-selected: transparent;
 }
 
-/* 卡片和歌曲行仍使用同一套配色、边框与圆角，仅放宽内容尺寸。 */
+/* 次要图标保持透明本底，交互状态仍使用共用色板。 */
+.soft-action--subtle { --action-bg: transparent; }
+.soft-action.soft-action--borderless:focus-visible { background: transparent; }
+/* 品牌入口始终透明，键盘焦点通过标志明度反馈。 */
+.soft-action.soft-action--brand:focus-visible { background: transparent; }
+.soft-action--brand:focus-visible > span:first-child { filter: brightness(.8); }
+
+/* 卡片和歌曲行仍使用同一套配色与圆角，仅放宽内容尺寸。 */
 .soft-action.soft-action--card {
   height: auto;
   padding: 16px;
