@@ -1489,6 +1489,36 @@ body > header { background: var(--sf-page); border-bottom-color: var(--sf-border
 #miniPlayer #playerCover { border: 0 !important; box-shadow: none !important; }
 #formatPrefBadge { border: 0 !important; background: transparent !important; }
 #chartPlatforms, #myPlaylistsSortSelect { border: 0 !important; box-shadow: none !important; }
+/* 全屏播放器封面与平台/格式信息只保留内容，不显示胶囊背景、边框或阴影。 */
+#fsCoverImg, #fsSourceBadge, #fsExtBadge {
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+/* 播放进度保留轨道和拖动区域，隐藏原生圆形滑块。 */
+.sf-range::-webkit-slider-thumb,
+.sf-range:hover::-webkit-slider-thumb,
+.sf-range:focus-visible::-webkit-slider-thumb,
+.sf-range:active::-webkit-slider-thumb {
+  width: 0 !important;
+  height: 0 !important;
+  margin-top: 0 !important;
+  opacity: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.sf-range::-moz-range-thumb,
+.sf-range:hover::-moz-range-thumb,
+.sf-range:focus-visible::-moz-range-thumb,
+.sf-range:active::-moz-range-thumb {
+  width: 0 !important;
+  height: 0 !important;
+  opacity: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
 /* 透明选择框仍保留下拉提示箭头。 */
 #chartPlatforms {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23718b7e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") !important;
