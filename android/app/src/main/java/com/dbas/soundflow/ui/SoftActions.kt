@@ -71,7 +71,10 @@ fun SoftButton(
 fun SoftIconButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
                    borderless: Boolean = false, iconSize: Dp = 18.dp, content: @Composable () -> Unit) {
     if (borderless) IconButton(onClick, modifier, enabled = enabled,
-        colors = IconButtonDefaults.iconButtonColors(contentColor = LocalWebColors.current.actionText), content = content)
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = Color.Transparent, contentColor = LocalWebColors.current.actionText,
+            disabledContainerColor = Color.Transparent, disabledContentColor = LocalWebColors.current.disabledText
+        ), content = content)
     else SoftButton(onClick, modifier.size(40.dp), enabled = enabled, contentPadding = PaddingValues(5.dp)) {
         Box(Modifier.size(iconSize), contentAlignment = Alignment.Center) { content() }
     }

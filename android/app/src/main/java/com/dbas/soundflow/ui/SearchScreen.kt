@@ -207,7 +207,7 @@ fun QualityBadge(text: String) {
     Box(
         Modifier
             .clip(RoundedCornerShape(3.dp))
-            .background(LocalWebColors.current.input)
+            .background(Color.Transparent)
             .padding(horizontal = 3.dp),
     ) {
         Text(
