@@ -2,6 +2,7 @@ import AVFoundation
 import MediaPlayer
 import Combine
 import Foundation
+import UIKit
 
 @MainActor
 final class PlayerStore: ObservableObject {
@@ -19,6 +20,9 @@ final class PlayerStore: ObservableObject {
     private var endObserver: NSObjectProtocol?
     private var requestID = 0
     private var commandTargets: [Any] = []
+    private var artworkTask: Task<Void, Never>?
+    private var artworkKey: String?
+    private var nowPlayingArtwork: MPMediaItemArtwork?
     var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
 
     init() {
@@ -99,10 +103,37 @@ final class PlayerStore: ObservableObject {
         updateNowPlaying()
     }
     private func updateNowPlaying() {
-        guard let track = current else { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; return }
+        guard let track = current else {
+            artworkTask?.cancel(); artworkTask = nil; artworkKey = nil; nowPlayingArtwork = nil
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
         var info: [String: Any] = [MPMediaItemPropertyTitle: track.songName, MPMediaItemPropertyArtist: track.singers, MPNowPlayingInfoPropertyElapsedPlaybackTime: position, MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0]
         if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        if let nowPlayingArtwork { info[MPMediaItemPropertyArtwork] = nowPlayingArtwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+        loadNowPlayingArtwork(for: track)
+    }
+
+    private func loadNowPlayingArtwork(for track: Track) {
+        let key = track.id + "|" + track.coverURL
+        guard artworkKey != key else { return }
+        artworkTask?.cancel()
+        artworkTask = nil
+        artworkKey = key
+        nowPlayingArtwork = nil
+        guard !track.coverURL.isEmpty, let url = URL(string: SoundFlowAPI.absolute(track.coverURL)) else { return }
+        artworkTask = Task { [weak self] in
+            do {
+                let (data, response) = try await URLSession.shared.data(from: url)
+                guard !Task.isCancelled, let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                      let image = UIImage(data: data), let self, self.artworkKey == key, self.current?.id == track.id else { return }
+                self.nowPlayingArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                self.updateNowPlaying()
+            } catch {
+                // 封面加载失败时保留音频控制和文字信息。
+            }
+        }
     }
     private func configureRemoteControls() {
         let center = MPRemoteCommandCenter.shared()

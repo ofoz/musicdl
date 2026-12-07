@@ -14,12 +14,12 @@ struct QRCodeScannerView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(
             recognizedDataTypes: [.barcode(symbologies: [.qr])],
-            qualityLevel: .balanced,
+            qualityLevel: .fast,
             recognizesMultipleItems: false,
             isHighFrameRateTrackingEnabled: false,
-            isPinchToZoomEnabled: true,
-            isGuidanceEnabled: true,
-            isHighlightingEnabled: true
+            isPinchToZoomEnabled: false,
+            isGuidanceEnabled: false,
+            isHighlightingEnabled: false
         )
         scanner.delegate = context.coordinator
         DispatchQueue.main.async {

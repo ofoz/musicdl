@@ -447,23 +447,19 @@ final class AppModel: ObservableObject {
     }
 
     func clearPlaylistPreview() { previewRequest += 1; previewTask?.cancel(); previewTask = nil; playlistPreview = nil; playlistPreviewLoading = false }
-    func importSync(_ value: String) {
+    func importSync(_ value: String) async throws -> String {
         busy = true
-        Task {
-            defer { busy = false }
-            do {
-                let payload: SyncPayload
-                switch try SyncContent.parse(value) {
-                case .backup(let local): payload = local
-                case .remote(let base, let token): payload = try await SoundFlowAPI.shared.importSync(token, base: base)
-                }
-                guard !payload.playlists.isEmpty else { throw APIError.message("同步数据中没有可导入的歌单") }
-                preservedPreferences = payload.preferences
-                persistPreservedPreferences()
-                payload.playlists.forEach(addPlaylist)
-                message = "已导入 \(payload.playlists.count) 个歌单，共 \(payload.playlists.reduce(0) { $0 + $1.tracks.count }) 首歌曲"
-            } catch { message = error.localizedDescription }
+        defer { busy = false }
+        let payload: SyncPayload
+        switch try SyncContent.parse(value) {
+        case .backup(let local): payload = local
+        case .remote(let base, let token): payload = try await SoundFlowAPI.shared.importSync(token, base: base)
         }
+        guard !payload.playlists.isEmpty else { throw APIError.message("同步数据中没有可导入的歌单") }
+        preservedPreferences = payload.preferences
+        persistPreservedPreferences()
+        payload.playlists.forEach(addPlaylist)
+        return "已导入 \(payload.playlists.count) 个歌单，共 \(payload.playlists.reduce(0) { $0 + $1.tracks.count }) 首歌曲"
     }
     func exportBackup() -> URL? {
         let payload = SyncPayload(playlists: playlists, preferences: preservedPreferences)

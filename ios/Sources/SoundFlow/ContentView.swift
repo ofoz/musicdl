@@ -13,6 +13,68 @@ private enum SFColor {
     static let lightText = hex(0x303631), darkText = hex(0xE5E8E2), sage = hex(0x526B5C), paleSage = hex(0xB3C8B7)
 }
 
+private struct PNGFileDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.png] }
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+private struct AccountAuthorizationLaunch {
+    let appURL: URL
+    let fallbackURL: URL
+}
+
+/// 仅接受本次二维码对应的平台授权目标，再构造原生 App 路由。
+private func nativeAccountAuthorizationURL(platform: String, value: String?) -> AccountAuthorizationLaunch? {
+    guard let value, value.count <= 4096, let target = URLComponents(string: value),
+          target.user == nil, target.password == nil, target.fragment == nil else { return nil }
+    let query = target.queryItems ?? []
+    switch platform {
+    case "qq":
+        guard target.scheme?.lowercased() == "https", target.host?.lowercased() == "y.qq.com", target.path == "/m/client/qr_code_login/authorize.html",
+              query.count == 1, query[0].name == "qrcode_id",
+              let id = query[0].value, !id.isEmpty, id.count <= 1024 else { return nil }
+        let payload: [String: String] = ["url": target.string ?? value, "_from_outside": "1"]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else { return nil }
+        var app = URLComponents()
+        app.scheme = "qqmusic"; app.host = "qq.com"; app.path = "/ui/openUrl"
+        app.queryItems = [URLQueryItem(name: "p", value: json)]
+        guard let appURL = app.url, let fallbackURL = target.url else { return nil }
+        return AccountAuthorizationLaunch(appURL: appURL, fallbackURL: fallbackURL)
+    case "kugou":
+        guard target.scheme?.lowercased() == "https", target.host?.lowercased() == "h5.kugou.com", target.path == "/apps/loginQRCode/html/index.html",
+              query.count == 1, query[0].name == "qrcode",
+              let id = query[0].value, !id.isEmpty, id.count <= 1024 else { return nil }
+        let payload: [String: Any] = ["cmd": "303", "jsonStr": ["url": target.string ?? value, "title": "扫码结果"], "type": 9, "action": 0]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else { return nil }
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-_.!~*'()")
+        guard let encoded = json.addingPercentEncoding(withAllowedCharacters: allowed),
+              let appURL = URL(string: "kugouurl://start.weixin?\(encoded)"), let fallbackURL = target.url else { return nil }
+        return AccountAuthorizationLaunch(appURL: appURL, fallbackURL: fallbackURL)
+    case "qishui":
+        let expected = ["certification_scope", "client_key", "not_skip_confirm", "openid", "optional_scope_check", "optional_scope_uncheck", "qr_source_aid", "scopes", "source", "token", "user_ticket"]
+        let names = query.map(\.name).sorted()
+        guard target.scheme?.lowercased() == "aweme", target.host?.lowercased() == "authorizedy", target.path.isEmpty,
+              query.count == expected.count, names == expected.sorted(),
+              query.first(where: { $0.name == "client_key" })?.value == "aw4bbxfujo741d09",
+              query.first(where: { $0.name == "source" })?.value == "pc_auth",
+              query.first(where: { $0.name == "not_skip_confirm" })?.value == "true",
+              query.first(where: { $0.name == "qr_source_aid" })?.value == "0",
+              query.first(where: { $0.name == "scopes" })?.value == "user_info,luna.openapi.platform.interaction,luna.openapi.platform.me_tab,luna.commerce.openapi_platform.vip_info",
+              let token = query.first(where: { $0.name == "token" })?.value, !token.isEmpty, token.count <= 512,
+              ["certification_scope", "openid", "optional_scope_check", "optional_scope_uncheck", "user_ticket"].allSatisfy({ key in query.first(where: { $0.name == key })?.value == "" }),
+              let appURL = target.url, let fallbackURL = URL(string: "https://www.douyin.com/") else { return nil }
+        return AccountAuthorizationLaunch(appURL: appURL, fallbackURL: fallbackURL)
+    default:
+        return nil
+    }
+}
+
 private struct Palette { let dark: Bool
     var page: Color { dark ? SFColor.darkPage : SFColor.lightPage }
     var panel: Color { dark ? SFColor.darkPanel : SFColor.lightPanel }
@@ -763,7 +825,8 @@ private struct AccountSyncSheet: View {
     @ObservedObject var model: AppModel
     let palette: Palette
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
+    @State private var showQRExporter = false
+    @State private var qrDocument: PNGFileDocument?
     private let categoryOrder = [("liked", "我喜欢"), ("owned", "自建"), ("collected", "收藏")]
     private var current: AccountPlatform? { model.account.platforms.first { $0.id == model.account.selectedPlatform } }
     private var qrImage: UIImage? {
@@ -825,6 +888,9 @@ private struct AccountSyncSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
         .task { model.loadPlatformAccounts() }
+        .fileExporter(isPresented: $showQRExporter, document: qrDocument, contentType: .png, defaultFilename: "SoundFlow-登录二维码.png") { result in
+            if case .failure = result { model.account.message = "二维码保存失败，请重试或直接截屏" }
+        }
         .preferredColorScheme(palette.dark ? .dark : .light)
         .presentationDetents([.large])
     }
@@ -899,20 +965,46 @@ private struct AccountSyncSheet: View {
     }
 
     @ViewBuilder private func qrView(_ qr: AccountQR, platform: AccountPlatform) -> some View {
+        let launch = nativeAccountAuthorizationURL(platform: platform.id, value: qr.appAuthorizeURL)
         VStack(spacing: 10) {
             if let qrImage {
                 Image(uiImage: qrImage).resizable().interpolation(.none).scaledToFit().frame(width: 220, height: 220)
                     .padding(8).background(.white, in: RoundedRectangle(cornerRadius: 12))
+                Button("保存二维码") {
+                    guard let data = qrImage.pngData() else { model.account.message = "二维码编码失败，请截屏保存"; return }
+                    qrDocument = PNGFileDocument(data: data)
+                    showQRExporter = true
+                }
             } else { Text("二维码暂时无法显示，请重新申请").foregroundStyle(.red) }
             Text(qr.hint).sfFont(size: 13).foregroundStyle(palette.muted).multilineTextAlignment(.center)
             HStack {
-                if let value = qr.appAuthorizeURL, let url = URL(string: value) {
-                    Button(nativeAuthorizationLabel(platform.id)) { openURL(url) }
+                if let launch {
+                    Button(nativeAuthorizationLabel(platform.id)) {
+                        UIApplication.shared.open(launch.appURL, options: [:]) { opened in
+                            guard !opened else { return }
+                            UIApplication.shared.open(launch.fallbackURL, options: [:]) { fallbackOpened in
+                                if fallbackOpened {
+                                    model.account.message = platform.id == "qishui"
+                                        ? "未能直接打开抖音授权页，已打开抖音入口；请保存二维码并在抖音扫一扫中选择相册识别。"
+                                        : "未能直接唤起 App，已打开官方授权页；如未跳转，请保存二维码后在对应 App 中扫码。"
+                                } else {
+                                    model.account.message = "无法打开平台 App 或授权页，请确认已安装对应 App，并保存二维码后扫码。"
+                                }
+                            }
+                        }
+                    }
                 }
                 Button("取消登录") { model.cancelPlatformLogin() }
             }.buttonStyle(.bordered)
-            if platform.id == "netease" {
-                Text("也可由另一台设备扫码，或保存二维码后在网易云音乐中选择图片扫码。")
+            if let launch {
+                Button(platform.id == "qishui" ? "打开抖音备用入口" : "打开备用授权页") {
+                    UIApplication.shared.open(launch.fallbackURL, options: [:])
+                }.font(.footnote)
+            }
+            if ["netease", "qq", "kugou", "qishui"].contains(platform.id) {
+                Text(platform.id == "qishui"
+                    ? "如未直接进入授权页，请保存二维码，在抖音扫一扫中选择相册识别并确认。"
+                    : "也可由另一台设备扫码，或保存二维码后在对应音乐 App 的扫一扫中选择图片。")
                     .sfFont(size: 11).foregroundStyle(palette.muted).multilineTextAlignment(.center)
             }
         }.frame(maxWidth: .infinity).padding(14).background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
@@ -926,7 +1018,7 @@ private struct AccountSyncSheet: View {
         switch id { case "netease": "网易云"; case "qq": "QQ音乐"; case "kugou": "酷狗"; case "qishui": "汽水"; default: label }
     }
     private func nativeAuthorizationLabel(_ id: String) -> String {
-        switch id { case "qq": "打开 QQ 音乐确认"; case "kugou": "打开酷狗确认"; case "qishui": "打开抖音确认汽水授权"; default: "打开平台 App" }
+        switch id { case "qq": "打开 QQ 音乐确认"; case "kugou": "打开酷狗确认"; case "qishui": "打开抖音尝试授权汽水"; default: "打开平台 App" }
     }
 }
 
@@ -1007,7 +1099,7 @@ private struct FullPlayerView: View {
     private var footer: some View {
         VStack(spacing: 5) {
             VStack(spacing: 1) {
-                Slider(value: Binding(get: { player.position }, set: { player.seek($0) }), in: 0...max(1, player.duration))
+                PlaybackProgressLine(position: player.position, duration: player.duration, tint: palette.accent, onSeek: player.seek)
                 HStack { Text(time(player.position)); Spacer(); Text(time(player.duration)) }.sfFont(size: 10, design: .monospaced).foregroundStyle(palette.muted)
             }
             HStack(spacing: 0) {
@@ -1023,6 +1115,55 @@ private struct FullPlayerView: View {
         }
     }
     private func time(_ value: Double) -> String { guard value.isFinite else { return "0:00" }; return String(format: "%d:%02d", Int(value) / 60, Int(value) % 60) }
+}
+
+private struct PlaybackProgressLine: View {
+    let position: Double
+    let duration: Double
+    let tint: Color
+    let onSeek: (Double) -> Void
+    @State private var dragPosition: Double?
+
+    private var fraction: Double {
+        guard duration.isFinite, duration > 0 else { return 0 }
+        return min(max((dragPosition ?? position) / duration, 0), 1)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = max(geometry.size.width, 0)
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.secondary.opacity(0.24)).frame(height: 3)
+                Capsule().fill(tint).frame(width: width * fraction, height: 3)
+            }
+            .frame(maxWidth: .infinity).frame(height: 28)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    guard duration.isFinite, duration > 0, width > 0 else { return }
+                    dragPosition = min(max(value.location.x / width, 0), 1) * duration
+                }
+                .onEnded { value in
+                    guard duration.isFinite, duration > 0, width > 0 else { dragPosition = nil; return }
+                    let target = min(max(value.location.x / width, 0), 1) * duration
+                    dragPosition = nil
+                    onSeek(target)
+                })
+        }
+        .frame(height: 28)
+        .accessibilityElement()
+        .accessibilityLabel("播放进度")
+        .accessibilityValue("\(Int((dragPosition ?? position).rounded())) / \(Int(max(duration, 0).rounded())) 秒")
+        .accessibilityAdjustableAction { direction in
+            guard duration.isFinite, duration > 0 else { return }
+            let step = max(1, duration / 100)
+            switch direction {
+            case .increment: onSeek(min(position + step, duration))
+            case .decrement: onSeek(max(position - step, 0))
+            @unknown default: break
+            }
+        }
+    }
 }
 
 private struct QueueSheet: View {
@@ -1211,6 +1352,8 @@ private struct SyncSheet: View {
     @State private var showScanner = false
     @State private var scanError: String?
     @State private var offlineCode: String?
+    @State private var importStatus: String?
+    @State private var importing = false
     @State private var selectedPhoto: PhotosPickerItem?
     var body: some View {
         NavigationStack {
@@ -1218,13 +1361,14 @@ private struct SyncSheet: View {
                 Section("输入同步码或链接") {
                     TextField("六位同步码 / 同步链接", text: $value).textInputAutocapitalization(.never)
                     Button { showScanner = true } label: { Label("扫描同步二维码", systemImage: "qrcode.viewfinder") }
-                        .disabled(!QRCodeScannerView.isSupported)
+                        .disabled(!QRCodeScannerView.isSupported || model.busy || importing)
                     PhotosPicker(selection: $selectedPhoto, matching: .images) {
                         Label("从相册识别二维码", systemImage: "photo")
                     }
                 }
                 Section {
-                    Button("导入到我的歌单") { model.importSync(value); dismiss() }.disabled(value.isEmpty || model.busy)
+                    Button(importing ? "正在导入…" : "导入到我的歌单") { Task { await runImport(value) } }
+                        .disabled(value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.busy || importing)
                     Button("生成在线同步二维码") { model.createSyncCode() }.disabled(model.busy)
                     Button("生成离线二维码") {
                         do {
@@ -1233,7 +1377,12 @@ private struct SyncSheet: View {
                             offlineCode = compact
                         } catch { model.message = error.localizedDescription }
                     }
-                    if model.busy { ProgressView("正在生成同步码…") }
+                    if model.busy && !importing { ProgressView("正在生成同步码…") }
+                    if importing { ProgressView("正在验证同步码并导入歌单…") }
+                    if let importStatus {
+                        Text(importStatus).sfFont(size: 13).foregroundStyle(importStatus.hasPrefix("导入失败") ? .red : palette.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if let code = model.syncCode {
                         Text("同步码：\(code)").sfFont(size: 20, weight: .semibold, design: .monospaced).textSelection(.enabled)
                         if let url = model.syncURL, let qr = makeQRCode(url) {
@@ -1274,8 +1423,7 @@ private struct SyncSheet: View {
                     QRCodeScannerView(onCode: { scanned in
                         value = scanned
                         showScanner = false
-                        model.importSync(scanned)
-                        dismiss()
+                        Task { await runImport(scanned) }
                     }, onError: { scanError = $0 })
                     .navigationTitle("扫描同步二维码").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { showScanner = false } } }
@@ -1290,6 +1438,7 @@ private struct SyncSheet: View {
     }
 
     private func importScannedPhoto(_ item: PhotosPickerItem) async {
+        importStatus = "正在读取相册二维码…"
         do {
             guard let data = try await item.loadTransferable(type: Data.self) else { throw APIError.message("无法读取所选图片") }
             let value = try await Task.detached(priority: .userInitiated) { () throws -> String in
@@ -1299,9 +1448,20 @@ private struct SyncSheet: View {
                 guard let code = request.results?.first?.payloadStringValue, !code.isEmpty else { throw APIError.message("图片中没有识别到二维码") }
                 return code
             }.value
-            model.importSync(value)
-            dismiss()
-        } catch { scanError = error.localizedDescription }
+            await runImport(value)
+        } catch { importStatus = "导入失败：\(error.localizedDescription)" }
+    }
+
+    @MainActor private func runImport(_ input: String) async {
+        guard !importing else { return }
+        importing = true
+        importStatus = "正在验证同步码并导入歌单…"
+        defer { importing = false }
+        do {
+            importStatus = try await model.importSync(input)
+        } catch {
+            importStatus = "导入失败：\(error.localizedDescription)"
+        }
     }
 }
 

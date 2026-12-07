@@ -72,7 +72,7 @@ QQ 音乐已由用户在自己的手机上验证 App 授权登录成功。此结
 
 汽水上游二维码接口返回的 PNG 中包含 `aweme://authorizedy` 链接。项目只解码当前二维码，严格校验固定抖音协议、主机 `authorizedy`、固定 `client_key`、`source=pc_auth`、`not_skip_confirm=true`、`qr_source_aid=0`、汽水所需授权范围，以及本次二维码的临时 `token`。校验失败时不生成 App 按钮，继续保留普通扫码流程。
 
-Android 使用 Intent 将同一二维码的 `aweme://authorizedy` 链接交给抖音，入口标记为试用，仍需 Android 真机确认；确认后回原网页继续原轮询会话。iPhone 通过 `https://www.douyin.com/` Universal Link 尝试打开抖音 App，并明确提示先保存二维码，再在抖音扫一扫中从相册识别并确认。该域名的 Apple App Site Association 将根路径关联到抖音 iOS App；网页仍不能直接传递这次 `aweme://authorizedy` 授权请求，因此 iPhone 这条是相册扫码辅助流程，不是一键直达授权。两端均保留二维码，取消、切换、过期及回前台防重入规则不变。来源：<https://www.douyin.com/.well-known/apple-app-site-association>（2026-12-02 核查）。
+Android 使用 Intent 将同一二维码的 `aweme://authorizedy` 链接交给抖音，入口标记为试用，仍需 Android 真机确认；确认后回原网页继续原轮询会话。iPhone 客户端现先尝试将同一二维码的 `aweme://authorizedy` 授权链接交给抖音，未能唤起时回退到 `https://www.douyin.com/` Universal Link；原生唤起和授权结果仍需真机确认，因此保留保存二维码后在抖音扫一扫中从相册识别的备用方式。两端均保留二维码，取消、切换、过期及回前台防重入规则不变。来源：<https://www.douyin.com/.well-known/apple-app-site-association>（2026-12-02 核查）。
 
 已覆盖二维码解码、恶意或非汽水链接拒绝、Android Intent 链接、iPhone 相册扫码提示和 UI 回前台读取目录测试。实际 Android App 内确认及两端完整歌单同步仍待用户手机验收。
 
