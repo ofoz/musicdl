@@ -138,4 +138,42 @@ private struct DownloadPrepareRequest: Encodable, Sendable {
         ext = track.ext; self.refresh = refresh
     }
 }
-enum APIError: LocalizedError { case invalidURL, message(String); var errorDescription: String? { switch self { case .invalidURL: "地址无效"; case .message(let value): value } } }
+enum APIError: LocalizedError {
+    case invalidURL, message(String)
+
+    var errorDescription: String? {
+        switch self { case .invalidURL: "地址无效"; case .message(let value): value }
+    }
+
+    static func userFacingMessage(_ error: Error) -> String {
+        if isConnectionFailure(error) { return "网络连接失败，请检查网络连接后重试。" }
+        return error.localizedDescription
+    }
+
+    static func isTemporaryNetworkFailure(_ error: Error) -> Bool {
+        guard let code = urlErrorCode(error) else { return false }
+        let temporaryCodes: Set<Int> = [
+            URLError.Code.timedOut.rawValue, URLError.Code.networkConnectionLost.rawValue,
+            URLError.Code.notConnectedToInternet.rawValue, URLError.Code.cannotConnectToHost.rawValue,
+            URLError.Code.cannotFindHost.rawValue, URLError.Code.dnsLookupFailed.rawValue,
+            URLError.Code.internationalRoamingOff.rawValue, URLError.Code.dataNotAllowed.rawValue,
+            URLError.Code.resourceUnavailable.rawValue, URLError.Code.cannotLoadFromNetwork.rawValue
+        ]
+        return temporaryCodes.contains(code)
+    }
+
+    private static func isConnectionFailure(_ error: Error) -> Bool {
+        guard let code = urlErrorCode(error) else { return false }
+        return code != URLError.Code.cancelled.rawValue
+    }
+
+    private static func urlErrorCode(_ error: Error) -> Int? {
+        var current: NSError? = error as NSError
+        for _ in 0..<16 {
+            guard let value = current else { break }
+            if value.domain == NSURLErrorDomain { return value.code }
+            current = value.userInfo[NSUnderlyingErrorKey] as? NSError
+        }
+        return nil
+    }
+}

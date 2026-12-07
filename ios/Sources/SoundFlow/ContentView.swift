@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 import UIKit
 import CoreImage.CIFilterBuiltins
 import PhotosUI
@@ -11,14 +10,6 @@ private enum SFColor {
     static let lightPage = hex(0xF3F2EE), lightPanel = hex(0xFBFAF7), lightInput = hex(0xE9EAE4)
     static let darkPage = hex(0x181B1A), darkPanel = hex(0x222624), darkInput = hex(0x222725)
     static let lightText = hex(0x303631), darkText = hex(0xE5E8E2), sage = hex(0x526B5C), paleSage = hex(0xB3C8B7)
-}
-
-private struct PNGFileDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.png] }
-    let data: Data
-    init(data: Data) { self.data = data }
-    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
 }
 
 private struct AccountAuthorizationLaunch {
@@ -105,6 +96,7 @@ struct SoundFlowRootView: View {
     @StateObject private var model: AppModel
     @ObservedObject private var player: PlayerStore
     @Environment(\.colorScheme) private var systemScheme
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab = 0
     @State private var showPlayer = false
     @State private var showImport = false
@@ -150,6 +142,9 @@ struct SoundFlowRootView: View {
         } message: { Text(model.message ?? "") }
         .onChange(of: player.current?.id) { _, identifier in
             if identifier != nil { model.loadLyrics(); showPlayer = true }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.resumePlatformLoginIfNeeded() }
         }
     }
     private var displayDynamicTypeSize: DynamicTypeSize {
@@ -235,7 +230,7 @@ private struct DiscoverView: View {
         }
         .sheet(isPresented: $showSources) { SourcePicker(model: model, palette: palette) }
         .sheet(isPresented: $showSettings) { SettingsSheet(model: model, palette: palette) }
-        .sheet(isPresented: $showRandomPlaylist) { RandomPlaylistSheet(model: model, palette: palette) }
+        .fullScreenCover(isPresented: $showRandomPlaylist) { RandomPlaylistSheet(model: model, palette: palette) }
         .onAppear { if model.sources.isEmpty { Task { await model.loadHome() } } }
         .task(id: query) {
             let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -317,9 +312,8 @@ private struct RandomPlaylistSheet: View {
 
     private var localPool: [Playlist] { model.playlists.filter { $0.sourceKey.isEmpty && !$0.tracks.isEmpty } }
     private func artworkTrack(_ playlist: Playlist) -> Track {
-        if let track = playlist.tracks.first { return track }
-        var track = Track()
-        track.coverURL = playlist.coverURL
+        var track = playlist.tracks.first ?? Track()
+        if !playlist.coverURL.isEmpty { track.coverURL = playlist.coverURL }
         return track
     }
 
@@ -337,19 +331,42 @@ private struct RandomPlaylistSheet: View {
             } else if phase == "loading" {
                 ProgressView("正在准备封面…").frame(maxWidth: .infinity).frame(height: 120)
             } else {
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 8) {
-                    ForEach(cards.prefix(6)) { playlist in
-                        Button { download(playlist) } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Artwork(track: artworkTrack(playlist), palette: palette).frame(height: 70).clipShape(RoundedRectangle(cornerRadius: 8))
-                                Text(playlist.name).sfFont(size: 10, weight: .medium).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                            }.padding(5).background(palette.panel, in: RoundedRectangle(cornerRadius: 10))
-                                .scaleEffect(phase == "reveal" && winner?.id == playlist.id ? 1.06 : (phase == "shuffle" ? (tick.isMultiple(of: 2) ? 0.96 : 1.03) : 1))
-                                .opacity(phase == "reveal" && winner?.id != playlist.id ? 0.48 : 1)
-                        }.buttonStyle(.plain).disabled(!model.allowDownloads || phase == "loading")
+                GeometryReader { geometry in
+                    let cardWidth = max(54, (geometry.size.width - 18) / 4)
+                    let cardHeight: CGFloat = 82
+                    ZStack {
+                        ForEach(Array(cards.prefix(12).enumerated()), id: \.element.id) { index, playlist in
+                            let isWinner = winner?.id == playlist.id
+                            let stacked = phase == "shuffle" && !tick.isMultiple(of: 3)
+                            let column = index % 4
+                            let row = index / 4
+                            let gridX = CGFloat(column) * (cardWidth + 5) + cardWidth / 2 - geometry.size.width / 2
+                            let gridY = CGFloat(row) * (cardHeight + 5) + cardHeight / 2 - geometry.size.height / 2
+                            Button { download(playlist) } label: {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Artwork(track: artworkTrack(playlist), palette: palette)
+                                        .frame(width: cardWidth - 8, height: 52).clipShape(RoundedRectangle(cornerRadius: 6))
+                                    Text(playlist.name).sfFont(size: 9, weight: .medium).lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }.padding(4).frame(width: cardWidth, height: cardHeight, alignment: .topLeading)
+                                    .background(palette.panel, in: RoundedRectangle(cornerRadius: 8))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(!model.allowDownloads || phase == "loading" || (phase == "reveal" && !isWinner))
                             .accessibilityLabel(model.allowDownloads ? "下载歌单《\(playlist.name)》" : playlist.name)
-                    }
-                }.frame(maxWidth: .infinity).frame(minHeight: 120)
+                            .offset(x: stacked ? CGFloat((index + tick) % 5 - 2) * 2 : gridX,
+                                    y: stacked ? CGFloat((index * 3 + tick) % 5 - 2) * 2 : gridY)
+                            .rotationEffect(.degrees(stacked ? Double((index + tick) % 7 - 3) * 5 : 0))
+                            .rotation3DEffect(.degrees(phase == "reveal" && isWinner ? 360 : (stacked ? 180 : 0)),
+                                              axis: (x: 0, y: 1, z: 0), perspective: 0.55)
+                            .scaleEffect(phase == "reveal" && isWinner ? 1.8 : (stacked ? 0.96 : 1))
+                            .opacity(phase == "reveal" && !isWinner ? 0.22 : 1)
+                            .zIndex(phase == "reveal" && isWinner ? 20 : Double(index))
+                            .animation(.spring(duration: 0.24), value: tick)
+                            .animation(.spring(duration: 0.55), value: phase)
+                        }
+                    }.frame(width: geometry.size.width, height: geometry.size.height)
+                }.frame(height: 270)
                 if model.allowDownloads && !cards.isEmpty { Text("轻点封面可下载这张歌单").sfFont(size: 11).foregroundStyle(palette.muted) }
             }
             Picker("歌单来源", selection: $network) { Text("我的歌单").tag(false); Text("网络歌单").tag(true) }.pickerStyle(.segmented).disabled(phase == "loading" || phase == "shuffle" || phase == "reveal")
@@ -359,7 +376,12 @@ private struct RandomPlaylistSheet: View {
                 HStack { if phase == "loading" { ProgressView().tint(palette.accent) }; Text(phase == "loading" || phase == "shuffle" ? "正在抽取…" : phase == "reveal" ? "已抽中，准备播放…" : phase == "error" ? "重新抽取" : "开始抽取") }
                     .frame(maxWidth: .infinity).padding(.vertical, 12).background(palette.input, in: RoundedRectangle(cornerRadius: 12))
             }.buttonStyle(.plain).disabled(["loading", "shuffle", "reveal"].contains(phase))
-        }.padding(20).background(palette.page).foregroundStyle(palette.text).preferredColorScheme(palette.dark ? .dark : .light).presentationDetents([.large])
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .background(palette.page.ignoresSafeArea())
+        .foregroundStyle(palette.text)
+        .preferredColorScheme(palette.dark ? .dark : .light)
             .onDisappear { task?.cancel(); cuePlayer?.stop() }
     }
 
@@ -373,7 +395,7 @@ private struct RandomPlaylistSheet: View {
                 let pool: [Playlist] = useNetwork ? try await SoundFlowAPI.shared.discover() : localPool
                 guard !pool.isEmpty else { throw APIError.message("没有可抽取的歌单") }
                 let picked = pool.randomElement()!
-                var deck = Array(pool.shuffled().prefix(6))
+                var deck = Array(pool.shuffled().prefix(12))
                 if !deck.contains(where: { $0.id == picked.id }) { deck[deck.count - 1] = picked }
                 winner = picked
                 cards = deck
@@ -385,7 +407,7 @@ private struct RandomPlaylistSheet: View {
                     if model.drawSound { playCue() }
                     try await Task.sleep(for: .milliseconds(220))
                 }
-                cards = [picked] + Array(pool.filter { $0.id != picked.id }.shuffled().prefix(5))
+                cards = [picked] + Array(pool.filter { $0.id != picked.id }.shuffled().prefix(11))
                 phase = "reveal"
                 headline = "抽中了《\(picked.name)》，正在准备播放…"
                 try await Task.sleep(for: .milliseconds(1100))
@@ -398,7 +420,7 @@ private struct RandomPlaylistSheet: View {
                 try await Task.sleep(for: .milliseconds(350))
                 model.player.play(activeTracks, at: 0, stored: false)
             } catch is CancellationError {
-            } catch { phase = "error"; headline = error.localizedDescription }
+            } catch { phase = "error"; headline = APIError.userFacingMessage(error) }
         }
     }
 
@@ -538,13 +560,31 @@ private struct MiniPlayer: View {
     let palette: Palette
     @ObservedObject var player: PlayerStore
     let open: () -> Void
+    @State private var showQueue = false
+    private var progress: CGFloat {
+        guard player.duration > 0 else { return 0 }
+        return CGFloat(min(max(player.position / player.duration, 0), 1))
+    }
     var body: some View {
         HStack(spacing: 10) {
             Button(action: open) { HStack(spacing: 10) { Artwork(track: model.player.current ?? Track(), palette: palette).frame(width: 42, height: 42).clipShape(RoundedRectangle(cornerRadius: 6)); VStack(alignment: .leading, spacing: 3) { Text(model.player.current?.songName ?? "").sfFont(size: 14, weight: .semibold).lineLimit(1); Text(model.player.current?.singers ?? "").sfFont(size: 11).foregroundStyle(palette.muted).lineLimit(1) } }.frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.plain)
-            Button { model.player.previous() } label: { Image(systemName: "backward.end.fill") }.buttonStyle(.plain)
-            Button { model.player.toggle() } label: { Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill").sfFont(size: 20) }.buttonStyle(.plain)
-            Button { model.player.next() } label: { Image(systemName: "forward.end.fill") }.buttonStyle(.plain)
+            if model.allowDownloads {
+                Button {
+                    if let track = model.player.current { model.requestDownload(track.songName, tracks: [track]) }
+                } label: { Image(systemName: "arrow.down.to.line").frame(width: 34, height: 40) }
+                    .buttonStyle(.plain).accessibilityLabel("下载当前歌曲")
+            }
+            Button { model.player.toggle() } label: { Image(systemName: model.player.isPlaying ? "pause.fill" : "play.fill").sfFont(size: 20).frame(width: 36, height: 40) }.buttonStyle(.plain).accessibilityLabel(model.player.isPlaying ? "暂停" : "播放")
+            Button { showQueue = true } label: { Image(systemName: "text.line.first.and.arrowtriangle.forward").frame(width: 34, height: 40) }
+                .buttonStyle(.plain).accessibilityLabel("播放队列")
         }.foregroundStyle(palette.text).padding(.horizontal, 14).padding(.vertical, 8).background(palette.panel)
+            .overlay(alignment: .bottomLeading) {
+                GeometryReader { geometry in
+                    Rectangle().fill(palette.accent).frame(width: geometry.size.width * progress, height: 2)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }.allowsHitTesting(false)
+            }
+            .sheet(isPresented: $showQueue) { QueueSheet(model: model, palette: palette) }
     }
 }
 
@@ -616,7 +656,7 @@ private struct LibraryView: View {
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 model.importBackup(try Data(contentsOf: url))
             } catch {
-                model.message = error.localizedDescription
+                model.message = APIError.userFacingMessage(error)
             }
         }
     }
@@ -666,7 +706,7 @@ private struct LibraryManagementSheet: View {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     model.importBackup(try Data(contentsOf: url))
-                } catch { model.message = error.localizedDescription }
+                } catch { model.message = APIError.userFacingMessage(error) }
             }
             .presentationDetents([.medium, .large])
     }
@@ -825,8 +865,6 @@ private struct AccountSyncSheet: View {
     @ObservedObject var model: AppModel
     let palette: Palette
     @Environment(\.dismiss) private var dismiss
-    @State private var showQRExporter = false
-    @State private var qrDocument: PNGFileDocument?
     private let categoryOrder = [("liked", "我喜欢"), ("owned", "自建"), ("collected", "收藏")]
     private var current: AccountPlatform? { model.account.platforms.first { $0.id == model.account.selectedPlatform } }
     private var qrImage: UIImage? {
@@ -869,12 +907,6 @@ private struct AccountSyncSheet: View {
                             }
                         }
                         if let current { accountPlatformContent(current) }
-                        HStack(spacing: 10) {
-                            Button("刷新已同步") { model.refreshSyncedPlaylists(model.account.selectedPlatform) }
-                                .disabled(model.account.loading || model.account.syncing)
-                            Button("恢复服务端快照") { model.restoreAccountSnapshot() }
-                                .disabled(model.account.loading || model.account.syncing)
-                        }.sfFont(size: 13, weight: .medium).buttonStyle(.bordered)
                     }
                     if let message = model.account.message {
                         Text(message).sfFont(size: 13)
@@ -888,9 +920,6 @@ private struct AccountSyncSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
         .task { model.loadPlatformAccounts() }
-        .fileExporter(isPresented: $showQRExporter, document: qrDocument, contentType: .png, defaultFilename: "SoundFlow-登录二维码.png") { result in
-            if case .failure = result { model.account.message = "二维码保存失败，请重试或直接截屏" }
-        }
         .preferredColorScheme(palette.dark ? .dark : .light)
         .presentationDetents([.large])
     }
@@ -970,10 +999,9 @@ private struct AccountSyncSheet: View {
             if let qrImage {
                 Image(uiImage: qrImage).resizable().interpolation(.none).scaledToFit().frame(width: 220, height: 220)
                     .padding(8).background(.white, in: RoundedRectangle(cornerRadius: 12))
-                Button("保存二维码") {
-                    guard let data = qrImage.pngData() else { model.account.message = "二维码编码失败，请截屏保存"; return }
-                    qrDocument = PNGFileDocument(data: data)
-                    showQRExporter = true
+                if platform.id == "qishui" {
+                    Text("请截图二维码，再到抖音扫一扫登录汽水音乐。")
+                        .sfFont(size: 13).foregroundStyle(palette.muted).multilineTextAlignment(.center)
                 }
             } else { Text("二维码暂时无法显示，请重新申请").foregroundStyle(.red) }
             Text(qr.hint).sfFont(size: 13).foregroundStyle(palette.muted).multilineTextAlignment(.center)
@@ -985,10 +1013,12 @@ private struct AccountSyncSheet: View {
                             UIApplication.shared.open(launch.fallbackURL, options: [:]) { fallbackOpened in
                                 if fallbackOpened {
                                     model.account.message = platform.id == "qishui"
-                                        ? "未能直接打开抖音授权页，已打开抖音入口；请保存二维码并在抖音扫一扫中选择相册识别。"
-                                        : "未能直接唤起 App，已打开官方授权页；如未跳转，请保存二维码后在对应 App 中扫码。"
+                                        ? "未能直接打开抖音授权页，已打开抖音入口；请截图二维码后在抖音扫一扫中登录。"
+                                        : "未能直接唤起 App，已打开官方授权页；如未跳转，请使用另一台设备在对应 App 中扫码。"
                                 } else {
-                                    model.account.message = "无法打开平台 App 或授权页，请确认已安装对应 App，并保存二维码后扫码。"
+                                    model.account.message = platform.id == "qishui"
+                                        ? "无法打开抖音，请截图二维码后打开抖音扫一扫登录。"
+                                        : "无法打开平台 App 或授权页，请确认已安装对应 App，或使用另一台设备扫码。"
                                 }
                             }
                         }
@@ -1003,8 +1033,8 @@ private struct AccountSyncSheet: View {
             }
             if ["netease", "qq", "kugou", "qishui"].contains(platform.id) {
                 Text(platform.id == "qishui"
-                    ? "如未直接进入授权页，请保存二维码，在抖音扫一扫中选择相册识别并确认。"
-                    : "也可由另一台设备扫码，或保存二维码后在对应音乐 App 的扫一扫中选择图片。")
+                    ? "请截图二维码，再打开抖音扫一扫登录汽水音乐。"
+                    : "也可由另一台设备扫码，在对应音乐 App 的扫一扫中确认登录。")
                     .sfFont(size: 11).foregroundStyle(palette.muted).multilineTextAlignment(.center)
             }
         }.frame(maxWidth: .infinity).padding(14).background(palette.panel, in: RoundedRectangle(cornerRadius: 16))
@@ -1030,6 +1060,9 @@ private struct FullPlayerView: View {
     @State private var showLyrics = false
     @State private var showQueue = false
     @State private var showVolume = false
+    @State private var addingTrack: Track?
+    @State private var interactionToken = 0
+    @State private var controlsHidden = false
     @AppStorage("soundflow.spatialLyrics") private var spatialLyrics = true
     private var track: Track { model.player.current ?? Track() }
     var body: some View {
@@ -1037,7 +1070,7 @@ private struct FullPlayerView: View {
             let wide = geometry.size.width >= 600 || geometry.size.width > geometry.size.height * 1.3
             ZStack { palette.page.ignoresSafeArea()
                 VStack(spacing: 8) {
-                    header
+                    header.opacity(controlsHidden ? 0.1 : 1)
                     if palette.dark {
                         PlayerLyricsStage(document: model.lyricDocument, player: player, loading: model.lyricLoading,
                                           palette: palette, spatial: spatialLyrics)
@@ -1052,11 +1085,21 @@ private struct FullPlayerView: View {
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                         }.frame(maxHeight: .infinity)
                     }
-                    footer
+                    footer.opacity(controlsHidden ? 0.1 : 1)
                 }.padding(.horizontal, 18).padding(.top, 8).padding(.bottom, 12)
             }
         }
         .preferredColorScheme(palette.dark ? .dark : .light)
+        .statusBarHidden(palette.dark)
+        .persistentSystemOverlays(palette.dark ? .hidden : .automatic)
+        .simultaneousGesture(TapGesture().onEnded { interactionToken += 1 })
+        .task(id: interactionToken) {
+            controlsHidden = false
+            guard palette.dark, player.isPlaying else { return }
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            guard !Task.isCancelled else { return }
+            controlsHidden = true
+        }
         .sheet(isPresented: $showLyrics) {
             LyricsView(document: model.lyricDocument, player: player, loading: model.lyricLoading,
                        error: model.lyricError, palette: palette, onSeek: player.seek,
@@ -1064,10 +1107,12 @@ private struct FullPlayerView: View {
                 .onAppear { model.loadLyrics() }
         }
         .sheet(isPresented: $showQueue) { QueueSheet(model: model, palette: palette) }
+        .sheet(item: $addingTrack) { selected in AddToPlaylistSheet(track: selected, model: model, palette: palette) }
         .sheet(isPresented: $showVolume) {
             VStack(spacing: 18) {
                 Text("音量").sfFont(size: 18, weight: .semibold)
                 Slider(value: Binding(get: { Double(player.volume) }, set: { player.setVolume(Float($0)) }), in: 0...1)
+                Button(player.volume == 0 ? "取消静音" : "静音") { player.toggleMute() }.buttonStyle(.bordered)
                 Text("\(Int(player.volume * 100))%").sfFont(size: 13, design: .monospaced).foregroundStyle(palette.muted)
             }.padding(24).background(palette.page).presentationDetents([.height(170)])
         }
@@ -1080,6 +1125,7 @@ private struct FullPlayerView: View {
                 Button("跟随系统") { model.setAppearance("system") }; Button("日间模式") { model.setAppearance("light") }; Button("夜间模式") { model.setAppearance("dark") }
                 Button("刷新歌词") { model.loadLyrics(force: true) }
                 Button("播放队列（\(player.queue.count)）") { showQueue = true }
+                Button("选择收藏歌单") { addingTrack = track }
             } label: { Image(systemName: palette.dark ? "moon.fill" : "sun.max.fill").frame(width: 36, height: 40) }
             if palette.dark { Button(spatialLyrics ? "3D" : "2D") { spatialLyrics.toggle() }.sfFont(size: 12, weight: .semibold).frame(width: 38, height: 34).background(palette.input, in: Capsule()).buttonStyle(.plain).accessibilityLabel("切换空间歌词") }
             Button { model.player.cycleMode() } label: { Image(systemName: player.mode == "shuffle" ? "shuffle" : player.mode == "one" ? "repeat.1" : "repeat").frame(width: 34, height: 40) }.buttonStyle(.plain).accessibilityLabel("切换播放模式")
@@ -1098,6 +1144,15 @@ private struct FullPlayerView: View {
     }
     private var footer: some View {
         VStack(spacing: 5) {
+            if player.recovering {
+                Text("正在重新获取音源…").sfFont(size: 11).foregroundStyle(palette.muted)
+            }
+            if let error = player.error {
+                HStack(spacing: 8) {
+                    Text(error).sfFont(size: 11).foregroundStyle(.red).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    Button("重试播放") { player.retryCurrent(); interactionToken += 1 }.sfFont(size: 11, weight: .medium).buttonStyle(.bordered)
+                }
+            }
             VStack(spacing: 1) {
                 PlaybackProgressLine(position: player.position, duration: player.duration, tint: palette.accent, onSeek: player.seek)
                 HStack { Text(time(player.position)); Spacer(); Text(time(player.duration)) }.sfFont(size: 10, design: .monospaced).foregroundStyle(palette.muted)
@@ -1111,7 +1166,6 @@ private struct FullPlayerView: View {
                 Button { showVolume = true } label: { Image(systemName: player.volume == 0 ? "speaker.slash" : "speaker.wave.2").frame(maxWidth: .infinity, minHeight: 42) }.accessibilityLabel("音量")
                 Button { showLyrics = true; model.loadLyrics() } label: { Image(systemName: "quote.bubble").frame(maxWidth: .infinity, minHeight: 42) }.accessibilityLabel("全屏歌词")
             }.buttonStyle(.plain).foregroundStyle(palette.text)
-            if let error = player.error { Text(error).sfFont(size: 11).foregroundStyle(.red).lineLimit(2) }
         }
     }
     private func time(_ value: Double) -> String { guard value.isFinite else { return "0:00" }; return String(format: "%d:%02d", Int(value) / 60, Int(value) % 60) }
@@ -1169,7 +1223,15 @@ private struct PlaybackProgressLine: View {
 private struct QueueSheet: View {
     @ObservedObject var model: AppModel; let palette: Palette
     @Environment(\.dismiss) private var dismiss
-    var body: some View { NavigationStack { List(Array(model.player.queue.enumerated()), id: \.element.id) { index, track in Button { model.player.playIndex(index); dismiss() } label: { HStack { VStack(alignment: .leading, spacing: 4) { Text(track.songName).lineLimit(1); Text(track.singers).sfFont(size: 12).foregroundStyle(palette.muted).lineLimit(1) }; Spacer(); if index == model.player.index { Image(systemName: "waveform").foregroundStyle(palette.accent) } } }.buttonStyle(.plain).listRowBackground(palette.page) }.scrollContentBackground(.hidden).background(palette.page).navigationTitle("播放队列（\(model.player.queue.count)）").navigationBarTitleDisplayMode(.inline).toolbar { if model.allowDownloads { ToolbarItem(placement: .topBarLeading) { Button("批量下载") { model.requestDownload("播放队列", tracks: model.player.queue) } } }; ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } } }.preferredColorScheme(palette.dark ? .dark : .light).presentationDetents([.medium, .large]) }
+    var body: some View { NavigationStack { List(Array(model.player.queue.enumerated()), id: \.element.id) { index, track in
+        HStack {
+            Button { model.player.playIndex(index); dismiss() } label: {
+                HStack { VStack(alignment: .leading, spacing: 4) { Text(track.songName).lineLimit(1); Text(track.singers).sfFont(size: 12).foregroundStyle(palette.muted).lineLimit(1) }; Spacer(); if index == model.player.index { Image(systemName: "waveform").foregroundStyle(palette.accent) } }
+            }.buttonStyle(.plain)
+            Button { model.toggleFavorite(track) } label: { Image(systemName: model.isFavorite(track) ? "heart.fill" : "heart").foregroundStyle(model.isFavorite(track) ? .pink : palette.muted) }
+                .buttonStyle(.plain).accessibilityLabel(model.isFavorite(track) ? "取消收藏" : "收藏")
+        }.listRowBackground(palette.page)
+    }.scrollContentBackground(.hidden).background(palette.page).navigationTitle("播放队列（\(model.player.queue.count)）").navigationBarTitleDisplayMode(.inline).toolbar { if model.allowDownloads { ToolbarItem(placement: .topBarLeading) { Button("批量下载") { model.requestDownload("播放队列", tracks: model.player.queue) } } }; ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } } }.preferredColorScheme(palette.dark ? .dark : .light).presentationDetents([.medium, .large]) }
 }
 
 private struct LyricsView: View {
@@ -1375,7 +1437,7 @@ private struct SyncSheet: View {
                             let compact = try SyncContent.compact(SyncPayload(playlists: model.playlists, preferences: model.preservedPreferences))
                             guard compact.utf8.count <= 2200 else { throw APIError.message("歌单较多，二维码容量不足，请使用 JSON 备份或在线同步码") }
                             offlineCode = compact
-                        } catch { model.message = error.localizedDescription }
+                        } catch { model.message = APIError.userFacingMessage(error) }
                     }
                     if model.busy && !importing { ProgressView("正在生成同步码…") }
                     if importing { ProgressView("正在验证同步码并导入歌单…") }
@@ -1449,7 +1511,7 @@ private struct SyncSheet: View {
                 return code
             }.value
             await runImport(value)
-        } catch { importStatus = "导入失败：\(error.localizedDescription)" }
+        } catch { importStatus = "导入失败：\(APIError.userFacingMessage(error))" }
     }
 
     @MainActor private func runImport(_ input: String) async {
@@ -1460,7 +1522,7 @@ private struct SyncSheet: View {
         do {
             importStatus = try await model.importSync(input)
         } catch {
-            importStatus = "导入失败：\(error.localizedDescription)"
+            importStatus = "导入失败：\(APIError.userFacingMessage(error))"
         }
     }
 }

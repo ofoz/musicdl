@@ -9,43 +9,66 @@ final class PlayerStore: ObservableObject {
     @Published private(set) var queue: [Track] = []
     @Published private(set) var index = 0
     @Published private(set) var isPlaying = false
+    @Published private(set) var recovering = false
     @Published private(set) var position: Double = 0
     @Published private(set) var duration: Double = 0
     @Published var error: String?
-    @Published var mode = "loop"
-    @Published var volume: Float = 1
+    @Published var mode = UserDefaults.standard.string(forKey: "soundflow.player.mode") ?? "loop"
+    @Published var volume = UserDefaults.standard.object(forKey: "soundflow.player.volume") as? Float ?? 1
 
     private let player = AVPlayer()
     private var observer: Any?
     private var endObserver: NSObjectProtocol?
+    private var failureObserver: NSObjectProtocol?
     private var requestID = 0
     private var commandTargets: [Any] = []
     private var artworkTask: Task<Void, Never>?
     private var artworkKey: String?
     private var nowPlayingArtwork: MPMediaItemArtwork?
+    private var lastNonzeroVolume: Float = UserDefaults.standard.object(forKey: "soundflow.player.lastVolume") as? Float ?? 1
+    private var persistedPosition: Double = UserDefaults.standard.double(forKey: "soundflow.player.position")
+    private var recoveryKey = ""
     var current: Track? { queue.indices.contains(index) ? queue[index] : nil }
 
     init() {
+        if let data = UserDefaults.standard.data(forKey: "soundflow.player.queue"),
+           let savedQueue = try? JSONDecoder().decode([Track].self, from: data), !savedQueue.isEmpty {
+            queue = savedQueue
+            index = min(max(UserDefaults.standard.integer(forKey: "soundflow.player.index"), 0), savedQueue.count - 1)
+            position = max(0, persistedPosition)
+        }
+        if !["loop", "one", "shuffle"].contains(mode) { mode = "loop" }
+        volume = min(max(volume, 0), 1)
+        if volume > 0 { lastNonzeroVolume = volume }
+        player.volume = volume
         do { try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP]); try AVAudioSession.sharedInstance().setActive(true) }
-        catch { self.error = "音频会话初始化失败：\(error.localizedDescription)" }
+        catch { self.error = "音频会话初始化失败：\(APIError.userFacingMessage(error))" }
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] time in
             Task { @MainActor in self?.updateTime(time) }
         }
         endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.next(automatic: true) }
         }
+        failureObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: nil, queue: .main) { [weak self] note in
+            guard let self, let item = note.object as? AVPlayerItem, item === self.player.currentItem else { return }
+            Task { @MainActor in self.recoverCurrent(automatic: true) }
+        }
         configureRemoteControls()
+        if current != nil { Task { await restorePersistedPlayback() } }
     }
 
     isolated deinit {
         if let observer { player.removeTimeObserver(observer) }
         if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        if let failureObserver { NotificationCenter.default.removeObserver(failureObserver) }
     }
 
     func play(_ tracks: [Track], at start: Int, stored: Bool = false) {
         guard !tracks.isEmpty else { return }
         requestID += 1
         let request = requestID
+        recoveryKey = ""
+        recovering = false
         Task {
             do {
                 error = nil
@@ -54,8 +77,11 @@ final class PlayerStore: ObservableObject {
                 guard request == requestID else { return }
                 queue = prepared
                 index = min(max(start, 0), prepared.count - 1)
+                position = 0
+                persistQueue()
+                persistPosition()
                 try await playCurrent()
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = APIError.userFacingMessage(error) }
         }
     }
     func toggle() {
@@ -69,34 +95,102 @@ final class PlayerStore: ObservableObject {
         if mode == "one", automatic { player.seek(to: .zero); player.play(); return }
         let nextIndex = mode == "shuffle" ? Int.random(in: queue.indices) : (index + 1) % queue.count
         index = nextIndex
+        position = 0
+        recoveryKey = ""
+        recovering = false
+        persistQueue(); persistPosition()
         Task { try? await playCurrent() }
     }
     func previous() {
         guard !queue.isEmpty else { return }
         if position > 3 { player.seek(to: .zero); return }
         index = (index - 1 + queue.count) % queue.count
+        position = 0
+        recoveryKey = ""
+        recovering = false
+        persistQueue(); persistPosition()
         Task { try? await playCurrent() }
     }
     func play(_ track: Track) { play([track], at: 0) }
-    func playIndex(_ newIndex: Int) { guard queue.indices.contains(newIndex) else { return }; index = newIndex; Task { try? await playCurrent() } }
+    func playIndex(_ newIndex: Int) { guard queue.indices.contains(newIndex) else { return }; index = newIndex; position = 0; recoveryKey = ""; recovering = false; persistQueue(); persistPosition(); Task { try? await playCurrent() } }
+    func retryCurrent() { recoverCurrent(automatic: false) }
     func seek(_ value: Double) { player.seek(to: CMTime(seconds: value, preferredTimescale: 600)) }
-    func cycleMode() { mode = mode == "loop" ? "one" : mode == "one" ? "shuffle" : "loop" }
-    func setVolume(_ value: Float) { volume = min(max(value, 0), 1); player.volume = volume }
+    func cycleMode() { mode = mode == "loop" ? "one" : mode == "one" ? "shuffle" : "loop"; UserDefaults.standard.set(mode, forKey: "soundflow.player.mode") }
+    func setVolume(_ value: Float) {
+        volume = min(max(value, 0), 1)
+        if volume > 0 { lastNonzeroVolume = volume; UserDefaults.standard.set(volume, forKey: "soundflow.player.lastVolume") }
+        UserDefaults.standard.set(volume, forKey: "soundflow.player.volume")
+        player.volume = volume
+    }
+    func toggleMute() { setVolume(volume > 0 ? 0 : max(lastNonzeroVolume, 0.1)) }
 
-    private func playCurrent() async throws {
+    private func playCurrent(autoplay: Bool = true) async throws {
         guard let selected = current else { return }
         var track = selected
-        if track.streamURL.isEmpty && track.token.isEmpty { track = try await SoundFlowAPI.shared.resolve(track); queue[index] = track }
+        if track.streamURL.isEmpty && track.token.isEmpty { track = try await SoundFlowAPI.shared.resolve(track); queue[index] = track; persistQueue() }
         guard let url = track.playableURL else { throw APIError.message("没有可播放的音源地址") }
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
-        player.play()
-        isPlaying = true
+        if persistedPosition > 0, position > 0 { _ = await player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
+        if autoplay { player.play() } else { player.pause() }
+        isPlaying = autoplay
+        recovering = false
         error = nil
         duration = Double(track.duration.split(separator: ":").reversed().enumerated().reduce(0) { $0 + (Double($1.element) ?? 0) * pow(60, Double($1.offset)) })
         updateNowPlaying()
+        if autoplay { persistedPosition = 0 }
+    }
+
+    private func restorePersistedPlayback() async {
+        do { try await playCurrent(autoplay: false) }
+        catch { self.error = APIError.userFacingMessage(error) }
+    }
+
+    private func recoverCurrent(automatic: Bool) {
+        guard let current, !queue.isEmpty else { return }
+        let key = current.id
+        if automatic && recoveryKey == key {
+            recovering = false
+            error = "这首歌暂时无法播放，可重试或切换下一首"
+            return
+        }
+        recoveryKey = key
+        recovering = true
+        error = nil
+        requestID += 1
+        let request = requestID
+        let currentIndex = index
+        Task {
+            do {
+                let resolved = try await SoundFlowAPI.shared.resolve(current)
+                guard request == requestID, queue.indices.contains(currentIndex), queue[currentIndex].id == key else { return }
+                queue[currentIndex] = resolved
+                persistQueue()
+                position = 0
+                try await playCurrent()
+                recovering = false
+            } catch is CancellationError {
+                recovering = false
+            } catch {
+                recovering = false
+                self.error = APIError.userFacingMessage(error)
+            }
+        }
+    }
+
+    private func persistQueue() {
+        guard let data = try? JSONEncoder().encode(queue) else { return }
+        UserDefaults.standard.set(data, forKey: "soundflow.player.queue")
+        UserDefaults.standard.set(index, forKey: "soundflow.player.index")
+    }
+
+    private func persistPosition() {
+        persistedPosition = max(position, 0)
+        UserDefaults.standard.set(persistedPosition, forKey: "soundflow.player.position")
     }
     private func updateTime(_ time: CMTime) {
+        guard player.currentItem != nil else { return }
         position = time.seconds.isFinite ? max(0, time.seconds) : 0
+        if abs(position - persistedPosition) >= 1 { persistPosition() }
         let itemDuration = player.currentItem?.duration.seconds ?? 0
         if itemDuration.isFinite, itemDuration > 0 { duration = itemDuration }
         isPlaying = player.timeControlStatus == .playing

@@ -41,8 +41,9 @@ struct AccountQR: Codable, Sendable {
 struct AccountPoll: Codable, Sendable {
     var status = ""
     var profile: AccountProfile?
-    enum CodingKeys: String, CodingKey { case status, profile }
-    init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); status = try c.decodeIfPresent(String.self, forKey: .status) ?? ""; profile = try c.decodeIfPresent(AccountProfile.self, forKey: .profile) }
+    var message: String?
+    enum CodingKeys: String, CodingKey { case status, profile, message }
+    init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); status = try c.decodeIfPresent(String.self, forKey: .status) ?? ""; profile = try c.decodeIfPresent(AccountProfile.self, forKey: .profile); message = try c.decodeIfPresent(String.self, forKey: .message) }
 }
 
 struct AccountJobError: Codable, Sendable { var name = ""; var error = ""; enum CodingKeys: String, CodingKey { case name, error }; init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""; error = try c.decodeIfPresent(String.self, forKey: .error) ?? "" } }

@@ -170,6 +170,25 @@ test('QQ 授权页使用同次二维码标识，QQ 与微信通道不混用', as
   assert.equal(records.size, 0);
 });
 
+test('QQ 轮询以服务端最终会话状态为准，并区分暂态、失败与确认成功', async () => {
+  const records = new Map([['pending', { state: 'scanned' }]]);
+  const state = {};
+  const provider = new QQ(state, () => {}, { service: {
+    checkQr: async () => ({ code: 800 }),
+    qrSessionStore: records,
+    getLoginStatus: async token => ({ str_musicid: token === 'auth-token' ? '7788' : '', info: { nick: 'QQ 用户' } }),
+  } });
+  provider.pending = { id: 'qr', key: 'pending', expires: Date.now() + 60000 };
+  assert.deepEqual(await provider.poll('qr'), { status: 'scanned' });
+
+  records.set('pending', { state: 'failed', failureHint: { key: 'login.device-limit', message: 'This account reached the device limit.' } });
+  assert.deepEqual(await provider.poll('qr'), { status: 'failed', message: 'QQ 音乐登录设备数已达上限，请在 QQ 音乐 App 中移除旧设备后重试。' });
+
+  records.set('pending', { state: 'confirmed', authToken: 'auth-token' });
+  assert.deepEqual(await provider.poll('qr'), { status: 'connected', profile: { id: '7788', name: 'QQ 用户' } });
+  assert.equal(state.profile.id, '7788');
+});
+
 test('QQ 保留自建、收藏和喜欢关系并继续收藏分页', async () => {
   const provider = new QQ({}, () => {}, {
     service: { resolveSession: async () => ({ credential: { encryptUin: 'private' }, device: {} }) },

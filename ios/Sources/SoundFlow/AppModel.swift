@@ -40,6 +40,11 @@ final class AppModel: ObservableObject {
     let player = PlayerStore()
     private var searchTask: Task<Void, Never>?
     private var accountLoginTask: Task<Void, Never>?
+    private var accountLoginTaskID: UUID?
+    private var accountLoginRunning = false
+    private var accountLoginResumeTask: Task<Void, Never>?
+    private var accountLoginResumeTaskID: UUID?
+    private var activeAccountLogin: (platform: String, qr: AccountQR)?
     private var accountSyncTask: Task<Void, Never>?
     private var chartTask: Task<Void, Never>?
     private var chartRequest = 0
@@ -82,7 +87,7 @@ final class AppModel: ObservableObject {
                 if let chart = visibleCharts.first ?? charts.first { select(chart) }
             }
         }
-        catch { message = error.localizedDescription }
+        catch { message = APIError.userFacingMessage(error) }
     }
     func select(_ chart: Chart) {
         chartTask?.cancel()
@@ -98,7 +103,7 @@ final class AppModel: ObservableObject {
                 chartTracks = detail.tracks
             } catch is CancellationError {
             } catch {
-                if request == chartRequest { chartError = error.localizedDescription }
+                if request == chartRequest { chartError = APIError.userFacingMessage(error) }
             }
         }
     }
@@ -116,7 +121,7 @@ final class AppModel: ObservableObject {
         searchTask = Task {
             defer { searching = false }
             do { try await SoundFlowAPI.shared.search(text, sources: sources) { track in await MainActor.run { self.results.append(track) } } }
-            catch is CancellationError {} catch { message = error.localizedDescription }
+            catch is CancellationError {} catch { message = APIError.userFacingMessage(error) }
         }
     }
     func stopSearch() { searchTask?.cancel(); searching = false }
@@ -146,7 +151,7 @@ final class AppModel: ObservableObject {
             do {
                 let detail = try await SoundFlowAPI.shared.discoveryDetail(playlist.id)
                 requestDownload(playlist.name, tracks: detail.tracks)
-            } catch { message = error.localizedDescription }
+            } catch { message = APIError.userFacingMessage(error) }
         }
     }
 
@@ -229,7 +234,7 @@ final class AppModel: ObservableObject {
         } catch is CancellationError {
             updateDownload(key) { $0.status = "cancelled"; $0.message = "已取消下载" }
         } catch {
-            updateDownload(key) { $0.status = "failed"; $0.message = error.localizedDescription }
+            updateDownload(key) { $0.status = "failed"; $0.message = APIError.userFacingMessage(error) }
         }
     }
 
@@ -320,7 +325,7 @@ final class AppModel: ObservableObject {
             payload.playlists.forEach(addPlaylist)
             message = "已导入 \(payload.playlists.count) 个歌单，共 \(payload.playlists.reduce(0) { $0 + $1.tracks.count }) 首歌曲"
         } catch {
-            message = error.localizedDescription
+            message = APIError.userFacingMessage(error)
         }
     }
     func createPlaylist(_ name: String) {
@@ -406,10 +411,10 @@ final class AppModel: ObservableObject {
             } catch {
                 if let index = playlists.firstIndex(where: { $0.id == pending.id }) {
                     playlists[index].status = "error"
-                    playlists[index].errorMsg = error.localizedDescription
+                    playlists[index].errorMsg = APIError.userFacingMessage(error)
                     persist()
                 }
-                message = error.localizedDescription
+                message = APIError.userFacingMessage(error)
             }
         }
     }
@@ -431,7 +436,7 @@ final class AppModel: ObservableObject {
             } catch is CancellationError {
             } catch {
                 guard request == previewRequest else { return }
-                playlistPreview = ParsePlaylistResponse(error: error.localizedDescription)
+                playlistPreview = ParsePlaylistResponse(error: APIError.userFacingMessage(error))
             }
         }
     }
@@ -476,7 +481,7 @@ final class AppModel: ObservableObject {
             do {
                 let result = try await SoundFlowAPI.shared.createSync(SyncPayload(playlists: playlists, preferences: preservedPreferences))
                 syncCode = result.code; syncURL = result.url; syncExpiresAt = Date().addingTimeInterval(TimeInterval(result.expiresIn))
-            } catch { message = error.localizedDescription }
+            } catch { message = APIError.userFacingMessage(error) }
         }
     }
     private func persistPreservedPreferences() {
@@ -504,7 +509,7 @@ final class AppModel: ObservableObject {
             } catch is CancellationError {
             } catch {
                 guard player.current?.id == track.id else { return }
-                lyricError = error.localizedDescription
+                lyricError = APIError.userFacingMessage(error)
             }
         }
     }
@@ -532,7 +537,7 @@ final class AppModel: ObservableObject {
                 if overview.job?.status == "running" { await watchAccountJob(overview.job) }
             } catch {
                 account.loading = false
-                account.message = error.localizedDescription
+                account.message = APIError.userFacingMessage(error)
             }
         }
     }
@@ -541,7 +546,7 @@ final class AppModel: ObservableObject {
         guard let selected = account.platforms.first(where: { $0.id == platform }) else { return }
         if let qr = account.qr, !account.qrPlatform.isEmpty, account.qrPlatform != platform {
             let oldPlatform = account.qrPlatform
-            accountLoginTask?.cancel()
+            stopAccountLoginTask()
             Task { try? await AccountAPI.shared.cancel(platform: oldPlatform, id: qr.id) }
             account.qr = nil
             account.qrPlatform = ""
@@ -553,59 +558,238 @@ final class AppModel: ObservableObject {
 
     func connectPlatformAccount(_ platform: String) {
         guard account.loaded, !account.loading, !account.syncing else { return }
-        accountLoginTask?.cancel()
-        accountLoginTask = Task {
+        stopAccountLoginTask()
+        let taskID = UUID()
+        accountLoginTaskID = taskID
+        accountLoginRunning = true
+        accountLoginTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.finishAccountLoginTask(taskID) }
             do {
                 if let old = account.qr, !account.qrPlatform.isEmpty {
                     try? await AccountAPI.shared.cancel(platform: account.qrPlatform, id: old.id)
                 }
+                activeAccountLogin = nil
                 account.qr = nil
                 account.qrPlatform = ""
                 account.message = "正在申请登录二维码…"
                 let qr = try await AccountAPI.shared.start(platform: platform)
+                try Task.checkCancellation()
+                activeAccountLogin = (platform, qr)
                 account.qr = qr
                 account.qrPlatform = platform
                 account.selectedPlatform = platform
                 account.message = qr.hint
-                while Date().timeIntervalSince1970 * 1000 < qr.expiresAt {
-                    try await Task.sleep(for: .seconds(2.5))
-                    try Task.checkCancellation()
-                    let result = try await AccountAPI.shared.poll(platform: platform, id: qr.id)
-                    if result.status == "connected" {
-                        let catalog = try await AccountAPI.shared.playlists(platform: platform).playlists
-                        account.platforms = account.platforms.map { item in
-                            guard item.id == platform else { return item }
-                            var copy = item; copy.profile = result.profile; copy.catalog = catalog; return copy
-                        }
-                        account.selectedPlaylistIDs = Set(catalog.map(\.id))
-                        account.qr = nil; account.qrPlatform = ""
-                        account.message = "已连接\((result.profile?.name).map { "：\($0)" } ?? "")，读取到 \(catalog.count) 张歌单"
-                        return
-                    }
-                    if result.status == "expired" {
-                        account.qr = nil; account.qrPlatform = ""
-                        account.message = "二维码已失效，请重新发起登录"
-                        return
-                    }
-                    if result.status == "scanned" { account.message = "已扫码，请在平台 App 中确认登录" }
-                }
-                try? await AccountAPI.shared.cancel(platform: platform, id: qr.id)
-                account.qr = nil; account.qrPlatform = ""
-                account.message = "二维码已过期，请重新发起登录"
+                await pollPlatformLogin(platform, qr: qr)
             } catch is CancellationError {
             } catch {
-                account.qr = nil; account.qrPlatform = ""
-                account.message = error.localizedDescription
+                if !Task.isCancelled {
+                    activeAccountLogin = nil
+                    account.qr = nil; account.qrPlatform = ""
+                    account.message = APIError.userFacingMessage(error)
+                }
             }
         }
+    }
+
+    func resumePlatformLoginIfNeeded() {
+        guard let login = activeAccountLogin else { return }
+        // 切回前台时独立核验一次服务端账号状态，即使后台轮询任务仍处于挂起状态。
+        // 只在确实没有轮询任务时另开一条二维码轮询，避免重复消费二维码结果。
+        if accountLoginResumeTask == nil {
+            let resumeID = UUID()
+            accountLoginResumeTaskID = resumeID
+            accountLoginResumeTask = Task { [weak self] in
+                guard let self else { return }
+                defer { self.finishAccountLoginResumeTask(resumeID) }
+                do {
+                    let overview = try await AccountAPI.shared.overview()
+                    guard self.activeAccountLogin?.qr.id == login.qr.id else { return }
+                    if let profile = overview.platforms.first(where: { $0.id == login.platform })?.profile {
+                        await self.completePlatformLogin(login.platform, profile: profile, expectedQRID: login.qr.id)
+                        return
+                    }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    // 状态查询失败时继续二维码轮询，让轮询本身负责网络重试。
+                }
+            }
+        }
+        guard !accountLoginRunning else { return }
+        account.message = "正在恢复平台登录状态…"
+        let taskID = UUID()
+        accountLoginTaskID = taskID
+        accountLoginRunning = true
+        accountLoginTask = Task { [weak self] in
+            guard let self else { return }
+            defer { self.finishAccountLoginTask(taskID) }
+            await self.pollPlatformLogin(login.platform, qr: login.qr, immediately: true)
+        }
+    }
+
+    private func pollPlatformLogin(_ platform: String, qr: AccountQR, immediately: Bool = false) async {
+        var shouldPollImmediately = immediately
+        var networkFailureCount = 0
+        while activeAccountLogin?.qr.id == qr.id, Date().timeIntervalSince1970 * 1000 < qr.expiresAt {
+            do {
+                try Task.checkCancellation()
+                if !shouldPollImmediately { try await Task.sleep(for: .seconds(2.5)) }
+                shouldPollImmediately = false
+                try Task.checkCancellation()
+                let result = try await AccountAPI.shared.poll(platform: platform, id: qr.id)
+                try Task.checkCancellation()
+                networkFailureCount = 0
+                if result.status == "connected" {
+                    await completePlatformLogin(platform, profile: result.profile, expectedQRID: qr.id)
+                    return
+                }
+                if result.status == "expired" {
+                    await resolveExpiredPlatformLogin(platform, qr: qr, message: result.message)
+                    return
+                }
+                if result.status == "failed" {
+                    guard activeAccountLogin?.qr.id == qr.id else { return }
+                    activeAccountLogin = nil
+                    account.qr = nil; account.qrPlatform = ""
+                    account.message = result.message ?? "平台登录未完成，请重新发起登录"
+                    return
+                }
+                if result.status == "scanned" { account.message = "已扫码，请在平台 App 中确认登录" }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard Self.isTemporaryNetworkError(error) else {
+                    activeAccountLogin = nil
+                    account.qr = nil; account.qrPlatform = ""
+                    account.message = APIError.userFacingMessage(error)
+                    return
+                }
+                networkFailureCount += 1
+                let retrySeconds = min(pow(2.0, Double(min(networkFailureCount - 1, 3))), 8.0)
+                account.message = "网络暂时中断，正在自动重试登录状态…"
+                do {
+                    try await Task.sleep(for: .seconds(retrySeconds))
+                    shouldPollImmediately = true
+                } catch { return }
+            }
+        }
+        guard activeAccountLogin?.qr.id == qr.id else { return }
+        await resolveExpiredPlatformLogin(platform, qr: qr)
+    }
+
+    private func resolveExpiredPlatformLogin(_ platform: String, qr: AccountQR, message: String? = nil) async {
+        guard activeAccountLogin?.qr.id == qr.id else { return }
+        var lastError: Error?
+        // 平台授权完成和服务端保存 profile 之间可能有很短的延迟，连续确认几次再提示失效。
+        for attempt in 0..<5 {
+            guard activeAccountLogin?.qr.id == qr.id else { return }
+            do {
+                let overview = try await AccountAPI.shared.overview()
+                lastError = nil
+                if let profile = overview.platforms.first(where: { $0.id == platform })?.profile {
+                    await completePlatformLogin(platform, profile: profile, expectedQRID: qr.id)
+                    return
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                lastError = error
+            }
+            if attempt < 4 {
+                do { try await Task.sleep(for: .seconds(attempt == 0 ? 0.8 : 1.5)) }
+                catch { return }
+            }
+        }
+        guard activeAccountLogin?.qr.id == qr.id else { return }
+        activeAccountLogin = nil
+        account.qr = nil; account.qrPlatform = ""
+        account.message = lastError == nil
+            ? (message ?? "二维码已失效，请重新发起登录")
+            : "登录状态暂时无法确认，请检查网络后刷新账号状态。"
+    }
+
+    private func completePlatformLogin(_ platform: String, profile: AccountProfile?, expectedQRID: String? = nil) async {
+        if let expectedQRID, activeAccountLogin?.qr.id != expectedQRID { return }
+        activeAccountLogin = nil
+        account.qr = nil; account.qrPlatform = ""
+        account.selectedPlatform = platform
+        account.platforms = account.platforms.map { item in
+            guard item.id == platform else { return item }
+            var copy = item; copy.profile = profile; copy.catalog = []; return copy
+        }
+        account.message = "已连接\((profile?.name).map { "：\($0)" } ?? "")，正在读取歌单…"
+        await loadConnectedPlatformCatalog(platform, profile: profile)
+    }
+
+    private func loadConnectedPlatformCatalog(_ platform: String, profile: AccountProfile?) async {
+        for attempt in 0..<6 {
+            do {
+                let catalog = try await AccountAPI.shared.playlists(platform: platform).playlists
+                try Task.checkCancellation()
+                account.platforms = account.platforms.map { item in
+                    guard item.id == platform else { return item }
+                    var copy = item; copy.profile = profile; copy.catalog = catalog; return copy
+                }
+                account.selectedPlaylistIDs = Set(catalog.map(\.id))
+                account.message = "已连接\((profile?.name).map { "：\($0)" } ?? "")，读取到 \(catalog.count) 张歌单"
+                return
+            } catch is CancellationError {
+                return
+            } catch {
+                guard Self.isTemporaryNetworkError(error), attempt < 5 else {
+                    account.message = "账号已连接，但读取歌单失败：\(APIError.userFacingMessage(error))；可点“刷新”重试"
+                    return
+                }
+                account.message = "账号已连接，网络中断，正在重试读取歌单…"
+                do { try await Task.sleep(for: .seconds(min(pow(2.0, Double(attempt)), 8.0))) }
+                catch { return }
+            }
+        }
+    }
+
+    private static func isTemporaryNetworkError(_ error: Error) -> Bool {
+        let value = error as NSError
+        guard value.domain == NSURLErrorDomain else { return false }
+        let temporaryCodes: Set<Int> = [
+            URLError.Code.timedOut.rawValue, URLError.Code.networkConnectionLost.rawValue,
+            URLError.Code.notConnectedToInternet.rawValue, URLError.Code.cannotConnectToHost.rawValue,
+            URLError.Code.cannotFindHost.rawValue, URLError.Code.dnsLookupFailed.rawValue,
+            URLError.Code.internationalRoamingOff.rawValue, URLError.Code.dataNotAllowed.rawValue
+        ]
+        return temporaryCodes.contains(value.code)
     }
 
     func cancelPlatformLogin() {
         let platform = account.qrPlatform
         let qr = account.qr
-        accountLoginTask?.cancel(); accountLoginTask = nil
+        stopAccountLoginTask()
         account.qr = nil; account.qrPlatform = ""; account.message = "已取消登录"
         if let qr, !platform.isEmpty { Task { try? await AccountAPI.shared.cancel(platform: platform, id: qr.id) } }
+    }
+
+    private func stopAccountLoginTask() {
+        accountLoginTask?.cancel()
+        accountLoginTask = nil
+        accountLoginTaskID = nil
+        accountLoginRunning = false
+        accountLoginResumeTask?.cancel()
+        accountLoginResumeTask = nil
+        accountLoginResumeTaskID = nil
+        activeAccountLogin = nil
+    }
+
+    private func finishAccountLoginTask(_ taskID: UUID) {
+        guard accountLoginTaskID == taskID else { return }
+        accountLoginTask = nil
+        accountLoginTaskID = nil
+        accountLoginRunning = false
+    }
+
+    private func finishAccountLoginResumeTask(_ taskID: UUID) {
+        guard accountLoginResumeTaskID == taskID else { return }
+        accountLoginResumeTask = nil
+        accountLoginResumeTaskID = nil
     }
 
     func refreshPlatformCatalog(_ platform: String) {
@@ -620,7 +804,7 @@ final class AppModel: ObservableObject {
                 }
                 account.selectedPlaylistIDs = Set(catalog.map(\.id))
                 account.loading = false; account.message = "已读取 \(catalog.count) 张歌单"
-            } catch { account.loading = false; account.message = error.localizedDescription }
+            } catch { account.loading = false; account.message = APIError.userFacingMessage(error) }
         }
     }
 
@@ -643,7 +827,7 @@ final class AppModel: ObservableObject {
                 }
                 if account.selectedPlatform == platform { account.selectedPlaylistIDs = [] }
                 account.message = "已退出平台账号，已保存的本地歌单不受影响"
-            } catch { account.message = error.localizedDescription }
+            } catch { account.message = APIError.userFacingMessage(error) }
         }
     }
 
@@ -658,7 +842,7 @@ final class AppModel: ObservableObject {
                 account.job = job
                 await watchAccountJob(job, downloadAfter: downloadAfter)
             } catch is CancellationError {
-            } catch { account.syncing = false; account.message = error.localizedDescription }
+            } catch { account.syncing = false; account.message = APIError.userFacingMessage(error) }
         }
     }
 
@@ -677,7 +861,7 @@ final class AppModel: ObservableObject {
                 guard !result.playlists.isEmpty else { throw APIError.message("服务端暂无已完成的歌单快照") }
                 result.playlists.forEach(addPlaylist)
                 account.message = "已恢复 \(result.playlists.count) 张服务端歌单快照"
-            } catch { account.message = error.localizedDescription }
+            } catch { account.message = APIError.userFacingMessage(error) }
         }
     }
 
@@ -694,7 +878,7 @@ final class AppModel: ObservableObject {
                 account.job = job
                 await watchAccountJob(job)
             } catch is CancellationError {
-            } catch { account.syncing = false; account.message = error.localizedDescription }
+            } catch { account.syncing = false; account.message = APIError.userFacingMessage(error) }
         }
     }
 
@@ -707,7 +891,7 @@ final class AppModel: ObservableObject {
             account.message = "同步中 \(job?.completed ?? 0)/\(job?.total ?? 0) · \(job?.current.isEmpty == false ? job!.current : "正在读取歌单")"
             do { try await Task.sleep(for: .seconds(1.5)); job = try await AccountAPI.shared.job().job }
             catch is CancellationError { account.syncing = false; return }
-            catch { account.syncing = false; account.message = error.localizedDescription; return }
+            catch { account.syncing = false; account.message = APIError.userFacingMessage(error); return }
         }
         let result = try? await AccountAPI.shared.jobResult()
         guard epoch == libraryEpoch else { account.syncing = false; account.message = "已忽略清空前的同步结果，可重新选择歌单同步"; return }
