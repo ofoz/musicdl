@@ -23,6 +23,7 @@ final class PlayerStore: ObservableObject {
     private var requestID = 0
     private var commandTargets: [Any] = []
     private var artworkTask: Task<Void, Never>?
+    private var autoplayRetryTask: Task<Void, Never>?
     private var artworkKey: String?
     private var nowPlayingArtwork: MPMediaItemArtwork?
     private var lastNonzeroVolume: Float = UserDefaults.standard.object(forKey: "soundflow.player.lastVolume") as? Float ?? 1
@@ -85,11 +86,11 @@ final class PlayerStore: ObservableObject {
         }
     }
     func toggle() {
-        if player.timeControlStatus == .playing { player.pause(); isPlaying = false }
-        else if current != nil { player.play(); isPlaying = true; updateNowPlaying() }
+        if player.timeControlStatus == .playing { autoplayRetryTask?.cancel(); player.pause(); isPlaying = false }
+        else if current != nil { player.play(); isPlaying = true; updateNowPlaying(); scheduleAutoplayRetry() }
     }
-    func playCommand() { guard current != nil else { return }; player.play(); isPlaying = true; updateNowPlaying() }
-    func pauseCommand() { player.pause(); isPlaying = false; updateNowPlaying() }
+    func playCommand() { guard current != nil else { return }; player.play(); isPlaying = true; updateNowPlaying(); scheduleAutoplayRetry() }
+    func pauseCommand() { autoplayRetryTask?.cancel(); player.pause(); isPlaying = false; updateNowPlaying() }
     func next(automatic: Bool = false) {
         guard !queue.isEmpty else { return }
         if mode == "one", automatic { player.seek(to: .zero); player.play(); return }
@@ -126,18 +127,33 @@ final class PlayerStore: ObservableObject {
 
     private func playCurrent(autoplay: Bool = true) async throws {
         guard let selected = current else { return }
+        autoplayRetryTask?.cancel()
         var track = selected
         if track.streamURL.isEmpty && track.token.isEmpty { track = try await SoundFlowAPI.shared.resolve(track); queue[index] = track; persistQueue() }
         guard let url = track.playableURL else { throw APIError.message("没有可播放的音源地址") }
         player.replaceCurrentItem(with: AVPlayerItem(url: url))
         if persistedPosition > 0, position > 0 { _ = await player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
-        if autoplay { player.play() } else { player.pause() }
+        if autoplay { player.play(); scheduleAutoplayRetry() } else { player.pause() }
         isPlaying = autoplay
         recovering = false
         error = nil
         duration = Double(track.duration.split(separator: ":").reversed().enumerated().reduce(0) { $0 + (Double($1.element) ?? 0) * pow(60, Double($1.offset)) })
         updateNowPlaying()
         if autoplay { persistedPosition = 0 }
+    }
+
+    private func scheduleAutoplayRetry() {
+        autoplayRetryTask?.cancel()
+        let expectedRequest = requestID
+        let expectedItem = player.currentItem
+        autoplayRetryTask = Task { [weak self, weak expectedItem] in
+            for _ in 0..<6 {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+                guard let self, let expectedItem, self.requestID == expectedRequest, self.player.currentItem === expectedItem else { return }
+                if self.player.timeControlStatus == .playing { return }
+                if expectedItem.status != .failed { self.player.play() }
+            }
+        }
     }
 
     private func restorePersistedPlayback() async {

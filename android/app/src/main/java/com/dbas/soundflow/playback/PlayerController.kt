@@ -46,6 +46,7 @@ class PlayerController(context: Context) {
     private val preferences = context.getSharedPreferences("soundflow_player", 0)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var recovery: Job? = null
+    private var autoplayRetry: Job? = null
     private var queueVersion = 0
     private var attemptedKey = ""
     private var released = false
@@ -114,21 +115,32 @@ class PlayerController(context: Context) {
             pendingQueue = tracks to startIndex
             return
         }
+        autoplayRetry?.cancel()
         recovery?.cancel()
         queueVersion++
         attemptedKey = ""
+        val selectedIndex = startIndex.coerceIn(0, tracks.lastIndex)
         val items = tracks.map { it.toMediaItem() }
         queue = tracks
-        c.setMediaItems(items, startIndex.coerceIn(0, items.size - 1), 0L)
+        c.setMediaItems(items, selectedIndex, 0L)
         c.prepare()
         c.play()
+        val version = queueVersion
+        autoplayRetry = scope.launch {
+            repeat(6) {
+                delay(1_000)
+                if (queueVersion != version || controller !== c || c.currentMediaItemIndex != selectedIndex || !c.playWhenReady) return@launch
+                if (c.isPlaying) return@launch
+                c.play()
+            }
+        }
         _state.value = _state.value.copy(queueSize = items.size, queue = tracks, error = null, recovering = false)
     }
 
     fun toggle() {
         val c = controller ?: return
-        if (_state.value.recovering) { recovery?.cancel(); c.pause(); _state.value = _state.value.copy(recovering = false); return }
-        if (c.isPlaying) c.pause() else c.play()
+        if (_state.value.recovering) { autoplayRetry?.cancel(); recovery?.cancel(); c.pause(); _state.value = _state.value.copy(recovering = false); return }
+        if (c.isPlaying) { autoplayRetry?.cancel(); c.pause() } else c.play()
     }
 
     fun next() { recovery?.cancel(); controller?.seekToNextMediaItem() }
@@ -187,6 +199,7 @@ class PlayerController(context: Context) {
 
     fun release() {
         released = true
+        autoplayRetry?.cancel()
         scope.cancel()
         controller?.let { runCatching { it.release() } }
         controller = null

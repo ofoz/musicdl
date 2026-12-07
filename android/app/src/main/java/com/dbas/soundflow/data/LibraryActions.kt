@@ -40,11 +40,16 @@ fun renamePlaylist(playlists: List<Playlist>, key: String, name: String): List<P
 
 object PlaylistDraw {
     private val random = SecureRandom()
+    const val SHUFFLE_TICKS = 10
+    const val SHUFFLE_INTERVAL_MS = 300L
+    const val SHUFFLE_DURATION_MS = SHUFFLE_TICKS * SHUFFLE_INTERVAL_MS
+    const val REVEAL_DURATION_MS = 800L
+    const val MAX_DECK_SIZE = 36
     fun playable(playlists: List<Playlist>) = playlists.filter { it.status in listOf("", "ready") && it.tracks.any { t -> t.songName.isNotBlank() } }
     fun useNetwork(requestNetwork: Boolean, playlists: List<Playlist>) = requestNetwork || playable(playlists).isEmpty()
     fun choose(pool: List<Playlist>): Playlist { require(pool.isNotEmpty()) { "没有可抽取的歌单" }; return pool[random.nextInt(pool.size)] }
     fun deck(pool: List<Playlist>, winner: Playlist): List<Playlist> =
-        (pool.filter { it !== winner }.shuffled().take(11) + winner).shuffled()
+        listOf(winner) + pool.filter { it !== winner }.shuffled().take(MAX_DECK_SIZE - 1)
 }
 
 /** 清空设备歌单后，拒绝恢复旧任务的快照。 */

@@ -134,16 +134,18 @@ fun PlaylistScreen(vm: AppViewModel) {
             }
             var sortMenu by remember { mutableStateOf(false) }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SoftButton(onClick = { name = ""; create = true }) { Text("新建歌单") }
                 SoftButton(onClick = { management = true }) { Text("导入与管理") }
-                Box {
-                    SoftButton(onClick = { sortMenu = true }) { Text(vm.playlistSort.label) }
-                    AdaptiveDropdownMenu(sortMenu, { sortMenu = false }) {
-                        PlaylistSort.entries.forEach { mode -> DropdownMenuItem(text = { Text(mode.label) }, onClick = { vm.setSort(mode); sortMenu = false }) }
+                if (playlists.isNotEmpty()) {
+                    SoftButton(onClick = { name = ""; create = true }) { Text("新建歌单") }
+                    Box {
+                        SoftButton(onClick = { sortMenu = true }) { Text(vm.playlistSort.label) }
+                        AdaptiveDropdownMenu(sortMenu, { sortMenu = false }) {
+                            PlaylistSort.entries.forEach { mode -> DropdownMenuItem(text = { Text(mode.label) }, onClick = { vm.setSort(mode); sortMenu = false }) }
+                        }
                     }
+                    SoftButton(onClick = { clearAll = true }, enabled = playlists.isNotEmpty()) { Text("清空全部") }
+                    BatchDownloadButton(vm, "我的全部歌单", playlists.flatMap { it.tracks })
                 }
-                SoftButton(onClick = { clearAll = true }, enabled = playlists.isNotEmpty()) { Text("清空全部") }
-                BatchDownloadButton(vm, "我的全部歌单", playlists.flatMap { it.tracks })
             }
         }
         if (playlists.isEmpty()) {
@@ -154,9 +156,8 @@ fun PlaylistScreen(vm: AppViewModel) {
                 ) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        SoftButton(onClick = { management = true }) { Text("导入歌单") }
                         Text(
-                            "还没有歌单，输入同步码或导入歌单链接",
+                            "还没有歌单，请打开上方的导入与管理添加歌单",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

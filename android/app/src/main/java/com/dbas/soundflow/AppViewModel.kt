@@ -37,6 +37,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.supervisorScope
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -370,13 +372,23 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val pool = if (network) Api.discover() else PlaylistDraw.playable(_playlists.value)
                 val winner = PlaylistDraw.choose(pool)
                 draw = draw.copy(phase = "shuffle", deck = PlaylistDraw.deck(pool, winner), winner = winner)
-                delay(2800)
-                draw = draw.copy(phase = "reveal", message = "抽中了《${winner.name}》")
-                val selected = if (network) Api.discoveryDetail(winner.id) else
-                    _playlists.value.firstOrNull { it.stableKey == winner.stableKey } ?: error("这张歌单已被移除")
-                require(selected.tracks.isNotEmpty()) { "这张歌单暂无可播放曲目，请重新抽取" }
-                val active = Api.activate(selected.tracks)
-                delay(1400)
+                val active = supervisorScope {
+                    val activeTracks = async {
+                        val selected = if (network) Api.discoveryDetail(winner.id) else
+                            _playlists.value.firstOrNull { it.stableKey == winner.stableKey } ?: error("这张歌单已被移除")
+                        require(selected.tracks.isNotEmpty()) { "这张歌单暂无可播放曲目，请重新抽取" }
+                        val activated = Api.activate(selected.tracks)
+                        val firstTrack = activated.firstOrNull() ?: error("这张歌单暂无可播放曲目，请重新抽取")
+                        val preparedFirst = try { Api.resolve(firstTrack) }
+                        catch (e: CancellationException) { throw e }
+                        catch (_: Exception) { firstTrack }
+                        activated.toMutableList().also { it[0] = preparedFirst }
+                    }
+                    delay(PlaylistDraw.SHUFFLE_DURATION_MS)
+                    draw = draw.copy(phase = "reveal", message = "已抽中《${winner.name}》，正在准备播放…")
+                    delay(PlaylistDraw.REVEAL_DURATION_MS)
+                    activeTracks.await()
+                }
                 player.playQueue(active, 0)
                 draw = DrawState()
                 showFullPlayer = true

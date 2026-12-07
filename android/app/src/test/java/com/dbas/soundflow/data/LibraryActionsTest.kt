@@ -32,7 +32,7 @@ class LibraryActionsTest {
         assertEquals("B", sortedPlaylists(lists, PlaylistSort.DEFAULT).first().name)
     }
 
-    @Test fun randomFallbackAndDeckAlwaysIncludeWinnerFromFullPool() {
+    @Test fun randomFallbackAndExpandedDeckAlwaysIncludeWinnerFromFullPool() {
         assertTrue(PlaylistDraw.useNetwork(false, listOf(Playlist("空歌单"))))
         assertTrue(PlaylistDraw.useNetwork(false, listOf(Playlist("解析失败", listOf(song), status = "error"))))
         val pool = (0..39).map { Playlist("歌单 $it", listOf(song)) }
@@ -42,9 +42,10 @@ class LibraryActionsTest {
         val last = pool.last()
         repeat(30) {
             val deck = PlaylistDraw.deck(pool, last)
-            assertEquals(12, deck.size)
+            assertEquals(PlaylistDraw.MAX_DECK_SIZE, deck.size)
+            assertSame(last, deck.first())
             assertEquals(1, deck.count { it === last })
-            assertEquals(12, deck.distinct().size)
+            assertEquals(PlaylistDraw.MAX_DECK_SIZE, deck.distinct().size)
             assertTrue(PlaylistDraw.choose(pool) in pool)
         }
     }

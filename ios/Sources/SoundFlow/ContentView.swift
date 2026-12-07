@@ -305,6 +305,7 @@ private struct RandomPlaylistSheet: View {
     @State private var phase = "choose"
     @State private var headline = "选一个来源，抽一张歌单"
     @State private var cards: [Playlist] = []
+    @State private var flipOrder: [Int] = []
     @State private var winner: Playlist?
     @State private var tick = 0
     @State private var task: Task<Void, Never>?
@@ -317,6 +318,19 @@ private struct RandomPlaylistSheet: View {
         return track
     }
 
+    private func playlistCardBack(_ index: Int) -> some View {
+        ZStack {
+            LinearGradient(colors: [palette.accent, palette.accent.opacity(0.78), palette.accent],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            Circle().stroke(.white.opacity(0.2), lineWidth: 1).frame(width: 34, height: 34)
+            Image(systemName: index.isMultiple(of: 2) ? "music.note" : "music.note.list")
+                .sfFont(size: 17, weight: .semibold).foregroundStyle(.white)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(palette.accent)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+
     var body: some View {
         VStack(spacing: 14) {
             HStack {
@@ -327,22 +341,30 @@ private struct RandomPlaylistSheet: View {
             }
             Text(headline).sfFont(size: 14).foregroundStyle(palette.muted).multilineTextAlignment(.center)
             if phase == "choose" {
-                Image(systemName: "opticaldisc").sfFont(size: 74, weight: .ultraLight).foregroundStyle(palette.accent).frame(maxWidth: .infinity).frame(height: 120)
+                Image(systemName: "opticaldisc").sfFont(size: 74, weight: .ultraLight).foregroundStyle(palette.accent)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if phase == "loading" {
-                ProgressView("正在准备封面…").frame(maxWidth: .infinity).frame(height: 120)
+                ProgressView("正在准备封面…").frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 GeometryReader { geometry in
-                    let cardWidth = max(54, (geometry.size.width - 18) / 4)
+                    let columns = max(4, min(7, Int((geometry.size.width + 5) / 94)))
+                    let horizontalGap: CGFloat = 5
+                    let cardWidth = max(48, (geometry.size.width - CGFloat(columns - 1) * horizontalGap) / CGFloat(columns))
                     let cardHeight: CGFloat = 82
+                    let rowCapacity = max(3, min(6, Int((geometry.size.height + 5) / (cardHeight + 5))))
+                    let visibleCount = min(cards.count, min(columns * rowCapacity, 36))
+                    let rows = max(1, (visibleCount + columns - 1) / columns)
                     ZStack {
-                        ForEach(Array(cards.prefix(12).enumerated()), id: \.element.id) { index, playlist in
+                        let visibleFlipOrder = flipOrder.filter { $0 < visibleCount }
+                        let activeFlipIndex = visibleFlipOrder.isEmpty ? -1 : visibleFlipOrder[(tick / 2) % visibleFlipOrder.count]
+                        ForEach(Array(cards.prefix(visibleCount).enumerated()), id: \.element.id) { index, playlist in
                             let isWinner = winner?.id == playlist.id
-                            let stacked = phase == "shuffle" && !tick.isMultiple(of: 3)
-                            let column = index % 4
-                            let row = index / 4
-                            let gridX = CGFloat(column) * (cardWidth + 5) + cardWidth / 2 - geometry.size.width / 2
-                            let gridY = CGFloat(row) * (cardHeight + 5) + cardHeight / 2 - geometry.size.height / 2
-                            Button { download(playlist) } label: {
+                            let opening = phase == "shuffle" && tick.isMultiple(of: 2) && index == activeFlipIndex
+                            let column = index % columns
+                            let row = index / columns
+                            let gridX = CGFloat(column) * (cardWidth + horizontalGap) + cardWidth / 2 - geometry.size.width / 2
+                            let gridY = CGFloat(row) * (cardHeight + 5) + cardHeight / 2 - CGFloat(rows) * (cardHeight + 5) / 2
+                            let front = AnyView(
                                 VStack(alignment: .leading, spacing: 3) {
                                     Artwork(track: artworkTrack(playlist), palette: palette)
                                         .frame(width: cardWidth - 8, height: 52).clipShape(RoundedRectangle(cornerRadius: 6))
@@ -350,23 +372,29 @@ private struct RandomPlaylistSheet: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }.padding(4).frame(width: cardWidth, height: cardHeight, alignment: .topLeading)
                                     .background(palette.panel, in: RoundedRectangle(cornerRadius: 8))
+                            )
+                            let back = AnyView(playlistCardBack(index).frame(width: cardWidth, height: cardHeight))
+                            let flipAngle: Double = (phase == "reveal" && isWinner) || opening ? 180 : 0
+                            let cardFace = PlaylistFlipFace(angle: flipAngle, front: front, back: back)
+                                .animation(.easeInOut(duration: 0.24), value: tick)
+                            Group {
+                                if model.allowDownloads && (phase != "reveal" || isWinner) {
+                                    Button { download(playlist) } label: { cardFace }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel("下载歌单《\(playlist.name)》")
+                                } else {
+                                    cardFace.accessibilityLabel(playlist.name)
+                                }
                             }
-                            .buttonStyle(.plain)
-                            .disabled(!model.allowDownloads || phase == "loading" || (phase == "reveal" && !isWinner))
-                            .accessibilityLabel(model.allowDownloads ? "下载歌单《\(playlist.name)》" : playlist.name)
-                            .offset(x: stacked ? CGFloat((index + tick) % 5 - 2) * 2 : gridX,
-                                    y: stacked ? CGFloat((index * 3 + tick) % 5 - 2) * 2 : gridY)
-                            .rotationEffect(.degrees(stacked ? Double((index + tick) % 7 - 3) * 5 : 0))
-                            .rotation3DEffect(.degrees(phase == "reveal" && isWinner ? 360 : (stacked ? 180 : 0)),
-                                              axis: (x: 0, y: 1, z: 0), perspective: 0.55)
-                            .scaleEffect(phase == "reveal" && isWinner ? 1.8 : (stacked ? 0.96 : 1))
-                            .opacity(phase == "reveal" && !isWinner ? 0.22 : 1)
+                            .offset(x: phase == "reveal" && isWinner ? 0 : gridX,
+                                    y: phase == "reveal" && isWinner ? 0 : gridY)
+                            .scaleEffect(phase == "reveal" && isWinner ? 2.1 : 1)
+                            .opacity(phase == "reveal" && !isWinner ? 0 : 1)
                             .zIndex(phase == "reveal" && isWinner ? 20 : Double(index))
-                            .animation(.spring(duration: 0.24), value: tick)
-                            .animation(.spring(duration: 0.55), value: phase)
+                            .animation(.spring(response: 0.8, dampingFraction: 0.78), value: phase)
                         }
                     }.frame(width: geometry.size.width, height: geometry.size.height)
-                }.frame(height: 270)
+                }.frame(maxHeight: .infinity)
                 if model.allowDownloads && !cards.isEmpty { Text("轻点封面可下载这张歌单").sfFont(size: 11).foregroundStyle(palette.muted) }
             }
             Picker("歌单来源", selection: $network) { Text("我的歌单").tag(false); Text("网络歌单").tag(true) }.pickerStyle(.segmented).disabled(phase == "loading" || phase == "shuffle" || phase == "reveal")
@@ -378,7 +406,7 @@ private struct RandomPlaylistSheet: View {
             }.buttonStyle(.plain).disabled(["loading", "shuffle", "reveal"].contains(phase))
         }
         .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(palette.page.ignoresSafeArea())
         .foregroundStyle(palette.text)
         .preferredColorScheme(palette.dark ? .dark : .light)
@@ -395,30 +423,40 @@ private struct RandomPlaylistSheet: View {
                 let pool: [Playlist] = useNetwork ? try await SoundFlowAPI.shared.discover() : localPool
                 guard !pool.isEmpty else { throw APIError.message("没有可抽取的歌单") }
                 let picked = pool.randomElement()!
-                var deck = Array(pool.shuffled().prefix(12))
-                if !deck.contains(where: { $0.id == picked.id }) { deck[deck.count - 1] = picked }
+                let deckLimit = 36
+                let deck = [picked] + Array(pool.filter { $0.id != picked.id }.shuffled().prefix(deckLimit - 1))
                 winner = picked
                 cards = deck
+                flipOrder = Array(deck.indices).shuffled()
+                tick = 0
                 phase = "shuffle"
-                for step in 0..<12 {
+                async let activeTracks: [Track] = {
+                    let selected = useNetwork ? try await SoundFlowAPI.shared.discoveryDetail(picked.id) : picked
+                    try Task.checkCancellation()
+                    guard !selected.tracks.isEmpty else { throw APIError.message("这张歌单暂无可播放曲目") }
+                    let activated = try await SoundFlowAPI.shared.activate(selected.tracks)
+                    guard let firstTrack = activated.first else { throw APIError.message("这张歌单暂无可播放曲目") }
+                    let preparedFirst: Track
+                    do { preparedFirst = try await SoundFlowAPI.shared.resolve(firstTrack) }
+                    catch is CancellationError { throw CancellationError() }
+                    catch { preparedFirst = firstTrack }
+                    return [preparedFirst] + activated.dropFirst()
+                }()
+                for step in 0..<10 {
                     try Task.checkCancellation()
                     tick = step
-                    cards = deck.shuffled()
                     if model.drawSound { playCue() }
-                    try await Task.sleep(for: .milliseconds(220))
+                    try await Task.sleep(for: .milliseconds(300))
                 }
-                cards = [picked] + Array(pool.filter { $0.id != picked.id }.shuffled().prefix(11))
-                phase = "reveal"
-                headline = "抽中了《\(picked.name)》，正在准备播放…"
-                try await Task.sleep(for: .milliseconds(1100))
-                let selected = useNetwork ? try await SoundFlowAPI.shared.discoveryDetail(picked.id) : picked
+                withAnimation(.spring(response: 0.8, dampingFraction: 0.78)) {
+                    phase = "reveal"
+                    headline = "已抽中《\(picked.name)》，正在准备播放…"
+                }
+                try await Task.sleep(for: .milliseconds(800))
+                let preparedTracks = try await activeTracks
                 try Task.checkCancellation()
-                guard !selected.tracks.isEmpty else { throw APIError.message("这张歌单暂无可播放曲目") }
-                let activeTracks = try await SoundFlowAPI.shared.activate(selected.tracks)
-                try Task.checkCancellation()
+                model.player.play(preparedTracks, at: 0, stored: false)
                 dismiss()
-                try await Task.sleep(for: .milliseconds(350))
-                model.player.play(activeTracks, at: 0, stored: false)
             } catch is CancellationError {
             } catch { phase = "error"; headline = APIError.userFacingMessage(error) }
         }
@@ -453,6 +491,26 @@ private struct RandomPlaylistSheet: View {
         cuePlayer = try? AVAudioPlayer(data: wav)
         cuePlayer?.volume = 0.18
         cuePlayer?.play()
+    }
+}
+
+private struct PlaylistFlipFace: View, @preconcurrency Animatable {
+    var angle: Double
+    let front: AnyView
+    let back: AnyView
+
+    var animatableData: Double {
+        get { angle }
+        set { angle = newValue }
+    }
+
+    var body: some View {
+        ZStack {
+            front.opacity(angle >= 90 ? 1 : 0)
+            back.opacity(angle < 90 ? 1 : 0)
+        }
+        .scaleEffect(x: max(abs(cos(angle * .pi / 180)), 0.045), y: 1)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }
 
@@ -611,23 +669,27 @@ private struct LibraryView: View {
                 Text("我的歌单（\(model.playlists.count)）").sfFont(size: 22, weight: .semibold)
                 Spacer()
                 if model.allowDownloads || !model.downloadItems.isEmpty { Button(action: onDownloads) { Image(systemName: "arrow.down.circle") }.buttonStyle(.plain).accessibilityLabel("下载记录") }
-                Button { showCreate = true } label: { Image(systemName: "plus") }.buttonStyle(.plain).accessibilityLabel("新建歌单")
-                Button { showManagement = true } label: { Image(systemName: "slider.horizontal.3") }.buttonStyle(.plain).accessibilityLabel("导入与管理")
+                if !model.playlists.isEmpty {
+                    Button { showCreate = true } label: { Image(systemName: "plus") }.buttonStyle(.plain).accessibilityLabel("新建歌单")
+                    Button { showManagement = true } label: { Image(systemName: "slider.horizontal.3") }.buttonStyle(.plain).accessibilityLabel("导入与管理")
+                }
             }.padding(.horizontal, 18).padding(.vertical, 12)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     Button { showManagement = true } label: { Label("导入与管理", systemImage: "square.and.arrow.down") }
-                    Menu {
-                        Button("默认排序") { model.setPlaylistSort("default") }
-                        Button("名称") { model.setPlaylistSort("name") }
-                        Button("曲目数量") { model.setPlaylistSort("count") }
-                        Button("来源平台") { model.setPlaylistSort("source") }
-                    } label: { Label(sortLabel, systemImage: "arrow.up.arrow.down") }
-                    Button("清空全部") { showClearConfirmation = true }.disabled(model.playlists.isEmpty)
-                    if model.allowDownloads { Button { model.requestDownload("我的全部歌单", tracks: model.playlists.flatMap(\.tracks)) } label: { Label("批量下载", systemImage: "arrow.down.to.line") }.disabled(model.playlists.flatMap(\.tracks).isEmpty) }
+                    if !model.playlists.isEmpty {
+                        Menu {
+                            Button("默认排序") { model.setPlaylistSort("default") }
+                            Button("名称") { model.setPlaylistSort("name") }
+                            Button("曲目数量") { model.setPlaylistSort("count") }
+                            Button("来源平台") { model.setPlaylistSort("source") }
+                        } label: { Label(sortLabel, systemImage: "arrow.up.arrow.down") }
+                        Button("清空全部") { showClearConfirmation = true }.disabled(model.playlists.isEmpty)
+                        if model.allowDownloads { Button { model.requestDownload("我的全部歌单", tracks: model.playlists.flatMap(\.tracks)) } label: { Label("批量下载", systemImage: "arrow.down.to.line") }.disabled(model.playlists.flatMap(\.tracks).isEmpty) }
+                    }
                 }.buttonStyle(.bordered).sfFont(size: 12, weight: .medium).padding(.horizontal, 14).padding(.bottom, 8)
             }
-            if model.playlists.isEmpty { ContentUnavailableView { Label("歌单库还是空的", systemImage: "music.note.list") } description: { Text("导入一个歌单，或从搜索结果收藏歌曲。") } actions: { Button("导入歌单链接", action: onImport).buttonStyle(.borderedProminent); Button("导入与管理") { showManagement = true }.buttonStyle(.bordered) } }
+            if model.playlists.isEmpty { ContentUnavailableView { Label("歌单库还是空的", systemImage: "music.note.list") } description: { Text("通过上方的导入与管理添加歌单。") } }
             else { List { ForEach(model.sortedPlaylists) { playlist in
                 HStack(spacing: 12) {
                     Button { selectedPlaylist = playlist } label: { VStack(alignment: .leading, spacing: 4) { Text(playlist.name).sfFont(size: 16, weight: .semibold); Text(playlistSummary(playlist)).sfFont(size: 12).foregroundStyle(palette.muted) }.frame(maxWidth: .infinity, alignment: .leading) }.buttonStyle(.plain)
