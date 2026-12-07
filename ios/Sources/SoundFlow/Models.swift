@@ -75,6 +75,13 @@ struct Playlist: Codable, Identifiable, Hashable, Sendable {
     var relation = ""
     var syncedAt: Int64 = 0
 
+    // 平台同步歌单也属于我的歌单；sourceKey 仅限制编辑，不限制抽取。
+    var isPlayableForDraw: Bool {
+        (status.isEmpty || status == "ready") && tracks.contains {
+            !$0.songName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
     enum CodingKeys: String, CodingKey {
         case name, tracks, id, source, status, url, platform, relation
         case sourceLabel = "source_label", coverURL = "cover_url", hasCustomName

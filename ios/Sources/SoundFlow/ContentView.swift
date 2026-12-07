@@ -311,7 +311,7 @@ private struct RandomPlaylistSheet: View {
     @State private var task: Task<Void, Never>?
     @State private var cuePlayer: AVAudioPlayer?
 
-    private var localPool: [Playlist] { model.playlists.filter { $0.sourceKey.isEmpty && !$0.tracks.isEmpty } }
+    private var localPool: [Playlist] { model.playlists.filter(\.isPlayableForDraw) }
     private func artworkTrack(_ playlist: Playlist) -> Track {
         var track = playlist.tracks.first ?? Track()
         if !playlist.coverURL.isEmpty { track.coverURL = playlist.coverURL }
@@ -418,6 +418,7 @@ private struct RandomPlaylistSheet: View {
         phase = "loading"
         task = Task {
             do {
+                let localPool = self.localPool
                 let useNetwork = network || localPool.isEmpty
                 if !network && useNetwork { headline = "我的歌单为空，正在改用网络歌单" }
                 let pool: [Playlist] = useNetwork ? try await SoundFlowAPI.shared.discover() : localPool
