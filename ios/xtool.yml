@@ -1,0 +1,4 @@
+version: 1
+bundleID: fun.dbas.soundflow
+infoPath: Info.plist
+skipLSP: true

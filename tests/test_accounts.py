@@ -139,6 +139,16 @@ class AccountTests(unittest.TestCase):
         self.assertEqual(native.post('/api/accounts/qq/start', json={}, headers={**headers, 'Origin': 'https://evil.test'}).status_code, 403)
         self.assertEqual(native.post('/api/accounts/qq/start', json={}, headers={**headers, 'Sec-Fetch-Site': 'cross-site'}).status_code, 403)
 
+    def test_ios_native_client_has_isolated_csrf_protected_session(self):
+        native = self.app.test_client()
+        session = native.post('/api/accounts/session', json={}, headers={'X-SoundFlow-Client': 'ios'})
+        self.assertEqual(session.status_code, 200)
+        self.assertTrue(session.json['csrf'])
+        headers = {'X-SoundFlow-Client': 'ios', 'X-SoundFlow-CSRF': session.json['csrf']}
+        self.assertEqual(native.get('/api/accounts/state').status_code, 200)
+        self.assertEqual(native.post('/api/accounts/qq/start', json={'channel': 'qqmusic'}, headers=headers).status_code, 200)
+        self.assertEqual(native.post('/api/accounts/qq/logout', json={}, headers=headers).status_code, 200)
+
     def test_two_clients_cannot_read_or_cancel_other_device_job(self):
         self.connect()
         self.sync(['1'])
