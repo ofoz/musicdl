@@ -28,6 +28,12 @@ struct AccountPlatform: Codable, Identifiable, Sendable {
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); id = try c.decodeIfPresent(String.self, forKey: .id) ?? ""; label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""; profile = try c.decodeIfPresent(AccountProfile.self, forKey: .profile); catalog = try c.decodeIfPresent([AccountPlaylist].self, forKey: .catalog) ?? [] }
 }
 
+enum QQLoginChannel: String, Encodable, Sendable {
+    case qqMusic = "qqmusic"
+    case qq = "qq"
+    case wechat = "wechat"
+}
+
 struct AccountQR: Codable, Sendable {
     var id = ""
     var image = ""

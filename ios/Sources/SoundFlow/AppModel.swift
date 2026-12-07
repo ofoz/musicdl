@@ -556,7 +556,7 @@ final class AppModel: ObservableObject {
         account.message = nil
     }
 
-    func connectPlatformAccount(_ platform: String) {
+    func connectPlatformAccount(_ platform: String, channel: QQLoginChannel = .qqMusic) {
         guard account.loaded, !account.loading, !account.syncing else { return }
         stopAccountLoginTask()
         let taskID = UUID()
@@ -569,11 +569,12 @@ final class AppModel: ObservableObject {
                 if let old = account.qr, !account.qrPlatform.isEmpty {
                     try? await AccountAPI.shared.cancel(platform: account.qrPlatform, id: old.id)
                 }
+                try Task.checkCancellation()
                 activeAccountLogin = nil
                 account.qr = nil
                 account.qrPlatform = ""
                 account.message = "正在申请登录二维码…"
-                let qr = try await AccountAPI.shared.start(platform: platform)
+                let qr = try await AccountAPI.shared.start(platform: platform, channel: channel)
                 try Task.checkCancellation()
                 activeAccountLogin = (platform, qr)
                 account.qr = qr

@@ -989,6 +989,12 @@ private struct AccountSyncSheet: View {
             Button { model.connectPlatformAccount(platform.id) } label: {
                 Text("扫码登录 \(shortPlatform(platform.id, platform.label))").frame(maxWidth: .infinity).padding(.vertical, 10)
             }.buttonStyle(.borderedProminent).tint(palette.accent).disabled(model.account.loading || model.account.syncing)
+            if platform.id == "qq" {
+                Menu("其他扫码方式") {
+                    Button("用手机 QQ 扫码") { model.connectPlatformAccount(platform.id, channel: .qq) }
+                    Button("用微信扫码") { model.connectPlatformAccount(platform.id, channel: .wechat) }
+                }.buttonStyle(.bordered).disabled(model.account.loading || model.account.syncing)
+            }
             if let qr = model.account.qr, model.account.qrPlatform == platform.id { qrView(qr, platform: platform) }
         }
     }
@@ -1031,7 +1037,10 @@ private struct AccountSyncSheet: View {
                     UIApplication.shared.open(launch.fallbackURL, options: [:])
                 }.font(.footnote)
             }
-            if ["netease", "qq", "kugou", "qishui"].contains(platform.id) {
+            if platform.id == "qq", launch == nil {
+                Text("可用另一台设备打开上方指定的 App 扫码，也可截图后尝试从该 App 的扫一扫相册中选择。")
+                    .sfFont(size: 11).foregroundStyle(palette.muted).multilineTextAlignment(.center)
+            } else if ["netease", "qq", "kugou", "qishui"].contains(platform.id) {
                 Text(platform.id == "qishui"
                     ? "请截图二维码，再打开抖音扫一扫登录汽水音乐。"
                     : "也可由另一台设备扫码，在对应音乐 App 的扫一扫中确认登录。")

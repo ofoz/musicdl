@@ -165,7 +165,13 @@ test('QQ 授权页使用同次二维码标识，QQ 与微信通道不混用', as
   assert.equal(new URL(second.app_authorize_url).searchParams.get('qrcode_id'), 'qr-2');
   assert.notEqual(first.id, second.id);
   assert.equal(records.size, 1);
-  for (const channel of ['qq', 'wechat']) assert.equal((await provider.start(channel)).app_authorize_url, null);
+  const qq = await provider.start('qq');
+  assert.equal(qq.app_authorize_url, null);
+  assert.match(qq.hint, /使用 QQ 扫码/);
+  const wechat = await provider.start('wechat');
+  assert.equal(wechat.app_authorize_url, null);
+  assert.match(wechat.hint, /使用微信扫码/);
+  assert.notEqual(qq.id, wechat.id);
   await provider.cancel();
   assert.equal(records.size, 0);
 });
@@ -187,6 +193,40 @@ test('QQ 轮询以服务端最终会话状态为准，并区分暂态、失败�
   records.set('pending', { state: 'confirmed', authToken: 'auth-token' });
   assert.deepEqual(await provider.poll('qr'), { status: 'connected', profile: { id: '7788', name: 'QQ 用户' } });
   assert.equal(state.profile.id, '7788');
+});
+
+test('QQ 凭据换取失败后保留两步诊断，过滤上游原文和临时凭据', async () => {
+  const session = {
+    state: 'failed',
+    failureStage: 'credential-validation',
+    primaryFailure: { failureStage: 'credential-exchange', upstreamCode: 12345 },
+    upstreamCode: 23456,
+    authToken: 'PRIVATE_TOKEN',
+  };
+  const provider = new QQ({}, () => {}, { service: {
+    createSession: async () => 'pending',
+    createQr: async () => 'data:image/png;base64,abc',
+    qrSessionStore: new Map([['pending', session]]),
+    checkQr: async () => ({
+      code: 800,
+      failureStage: session.failureStage,
+      upstreamCode: session.upstreamCode,
+      primaryFailure: session.primaryFailure,
+      failureHint: { key: 'login.wrong-scan-app', message: 'PRIVATE_UPSTREAM_TEXT' },
+    }),
+  } });
+  const qr = await provider.start();
+  const result = await provider.poll(qr.id);
+  assert.equal(result.status, 'failed');
+  assert.match(result.message, /改用手机 QQ 或微信扫码/);
+  assert.match(result.message, /换取凭据：业务码 12345，校验账号：业务码 23456/);
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
+
+  // 轮询期间收到终态时，不能让较早的「已扫码」响应遮盖失败。
+  provider.service.checkQr = async () => ({ code: 802 });
+  const late = await provider.poll(qr.id);
+  assert.equal(late.status, 'failed');
+  assert.match(late.message, /换取凭据：业务码 12345/);
 });
 
 test('QQ 保留自建、收藏和喜欢关系并继续收藏分页', async () => {

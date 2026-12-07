@@ -24,7 +24,9 @@ final class AccountAPI {
         try await establishSession()
         return try await get("state")
     }
-    func start(platform: String) async throws -> AccountQR { try await post("\(platform)/start", body: StartRequest()) }
+    func start(platform: String, channel: QQLoginChannel) async throws -> AccountQR {
+        try await post("\(platform)/start", body: StartRequest(channel: channel))
+    }
     func poll(platform: String, id: String) async throws -> AccountPoll { try await post("\(platform)/poll", body: IDRequest(id: id)) }
     func cancel(platform: String, id: String) async throws { let _: AccountSuccess = try await post("\(platform)/cancel", body: IDRequest(id: id)) }
     func playlists(platform: String) async throws -> AccountCatalog { try await post("\(platform)/playlists", body: EmptyRequest()) }
@@ -80,7 +82,7 @@ final class AccountAPI {
 
 private struct SessionResponse: Decodable { var csrf = "" }
 private struct ErrorResponse: Decodable { var error = "" }
-private struct StartRequest: Encodable { var channel = "qqmusic" }
+private struct StartRequest: Encodable { let channel: QQLoginChannel }
 private struct IDRequest: Encodable { var id: String }
 private struct SyncRequest: Encodable { var ids: [String] }
 private struct EmptyRequest: Encodable {}

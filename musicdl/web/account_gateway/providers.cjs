@@ -9,10 +9,29 @@ class PublicError extends Error {
 }
 const requireLogin = () => { throw new PublicError('平台登录已失效，请重新扫码连接', 401); };
 const incomplete = () => { throw new PublicError('平台返回的数据不完整，本次未覆盖旧歌单，请稍后重试'); };
-const qqLoginFailureMessage = session => {
+const qqFailureDetail = failure => {
+  const { upstreamCode, upstreamGlobalCode, upstreamHttpStatus, failureReason } = failure;
+  const details = [];
+  if (Number.isSafeInteger(upstreamCode) && upstreamCode !== 0) details.push('业务码 ' + upstreamCode);
+  if (Number.isSafeInteger(upstreamGlobalCode) && upstreamGlobalCode !== 0) details.push('网关码 ' + upstreamGlobalCode);
+  if (Number.isInteger(upstreamHttpStatus) && upstreamHttpStatus >= 400 && upstreamHttpStatus <= 599) details.push('HTTP ' + upstreamHttpStatus);
+  if (details.length) return details.join(' / ');
+  switch (failureReason) {
+    case 'network-timeout': return '连接超时';
+    case 'dns-error': return '域名解析失败';
+    case 'connection-reset':
+    case 'connection-refused':
+    case 'network-error': return '网络连接异常';
+    case 'upstream-rejected': return '平台拒绝';
+    default: return '原因未知';
+  }
+};
+const qqLoginFailureMessage = (failure, channel) => {
   const byHint = {
     'login.device-limit': 'QQ 音乐登录设备数已达上限，请在 QQ 音乐 App 中移除旧设备后重试。',
-    'login.wrong-scan-app': '请使用 QQ 音乐 App 扫码确认；如果已经使用，请检查当前登录方式。',
+    'login.wrong-scan-app': channel === 'qqmusic'
+      ? 'QQ 音乐未接受本次登录凭据，可改用手机 QQ 或微信扫码。'
+      : '请选择与扫码 App 对应的登录方式后重试。',
     'login.rate-limited': 'QQ 音乐登录过于频繁，请稍后再试。',
     'login.account-restricted': 'QQ 音乐账号当前受限，请在 QQ 音乐 App 中检查账号状态。',
     'login.account-banned': 'QQ 音乐账号当前无法登录，请在 QQ 音乐 App 中检查账号状态。',
@@ -27,9 +46,19 @@ const qqLoginFailureMessage = session => {
     'mqtt-listener': 'QQ 登录状态连接中断，请重新发起登录。',
     'qr-poll': '暂时无法读取 QQ 登录状态，请重新发起登录。',
   };
-  const hintKey = session?.failureHint?.key;
-  return (Object.hasOwn(byHint, hintKey) ? byHint[hintKey] : undefined) || byStage[session?.failureStage]
-    || 'QQ 音乐未能完成授权校验，请重新发起登录。';
+  const hintKey = failure.failureHint?.key;
+  const exchange = failure.primaryFailure;
+  if (failure.failureStage === 'credential-validation' && exchange?.failureStage === 'credential-exchange') {
+    const hint = Object.hasOwn(byHint, hintKey) ? byHint[hintKey]
+      : channel === 'qqmusic'
+        ? 'QQ 音乐已确认授权，但服务器未能取得可用的登录凭据。可改用手机 QQ 或微信扫码。'
+        : 'QQ 音乐已确认授权，但服务器未能取得可用的登录凭据。';
+    // 只展示可归类的原因和数字错误码，避免把上游原始报文或账号凭据发给客户端。
+    return hint + '（换取凭据：' + qqFailureDetail(exchange) + '，校验账号：' + qqFailureDetail(failure) + '）';
+  }
+  if (Object.hasOwn(byHint, hintKey)) return byHint[hintKey];
+  if (Object.hasOwn(byStage, failure.failureStage)) return byStage[failure.failureStage];
+  return 'QQ 音乐未能完成授权校验，请重新发起登录。';
 };
 const number = value => Number.isFinite(Number(value)) ? Number(value) : 0;
 const countOf = value => {
@@ -207,7 +236,7 @@ class QQ {
     const generation = this.generation;
     const key = await this.service.createSession(channel);
     if (generation !== this.generation) { this.service.cancelSession(key); throw new PublicError('扫码请求已取消，请重新连接', 409); }
-    this.pending = { id: crypto.randomUUID(), key, expires: Date.now() + 180000 };
+    this.pending = { id: crypto.randomUUID(), key, channel, expires: Date.now() + 180000 };
     const pending = this.pending, image = await this.service.createQr(key);
     if (this.pending !== pending) { this.service.cancelSession(key); throw new PublicError('扫码请求已取消，请重新连接', 409); }
     // 仅 qqmusic 通道使用 QQ 音乐官方确认页；不能混用 QQ/微信的二维码标识。
@@ -221,16 +250,16 @@ class QQ {
     if (!p || p.id !== id || p.expires < Date.now()) return { status: 'expired' };
     const r = await this.service.checkQr(p.key);
     const session = this.service.qrSessionStore?.get(p.key);
-    // The QR service can finish the MQTT authorization asynchronously. If its poll response
-    // arrives before the final result is reflected, trust only the service's confirmed session.
+    // MQTT 授权可能异步完成；只有已确认的服务端会话可以补齐轮询结果。
     const token = /qqmusic_session=([^;]+)/.exec(r.cookie || '')?.[1]
       || (session?.state === 'confirmed' && typeof session.authToken === 'string' ? session.authToken : null);
     if (!token) {
+      if (session?.state === 'failed') {
+        const failure = r.failureStage === session.failureStage && r.failureStage ? r : session;
+        return { status: 'failed', message: qqLoginFailureMessage(failure, p.channel) };
+      }
       if (r.code === 802 || session?.state === 'scanned' || session?.state === 'exchanging') return { status: 'scanned' };
       if (r.code === 801 || session?.state === 'waiting') return { status: 'waiting' };
-      if (session?.state === 'failed') {
-        return { status: 'failed', message: qqLoginFailureMessage(session) };
-      }
       if (session?.state === 'expired') {
         const message = session.failureReason === 'user-canceled'
           ? 'QQ 登录尚未确认，请在 QQ 音乐中完成确认后重试。'
@@ -238,6 +267,7 @@ class QQ {
         return { status: 'expired', ...(message ? { message } : {}) };
       }
       if (session && ['created', 'creating'].includes(session.state)) return { status: 'waiting' };
+      if (r.code === 800 && r.failureStage) return { status: 'failed', message: qqLoginFailureMessage(r, p.channel) };
       return { status: 'expired' };
     }
     const profile = await this.service.getLoginStatus(token);
