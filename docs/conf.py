@@ -17,10 +17,13 @@
 
 # -- Project information -----------------------------------------------------
 
-project = 'musicdl'
+project = 'SoundFlow / musicdl'
 copyright = '2018-2030, Zhenchao Jin'
 author = 'Zhenchao Jin'
-release = '2.14.2'
+# 此处显示 Python 内核版本；Android / iOS 独立编号，见各工程配置。
+from pathlib import Path
+from runpy import run_path
+release = 'Python 内核 ' + run_path(str(Path(__file__).resolve().parents[1] / 'musicdl' / '__init__.py'))['__version__']
 
 # -- General configuration ---------------------------------------------------
 

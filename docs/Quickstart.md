@@ -1,5 +1,7 @@
 # Quick Start
 
+> 本文介绍 Python / 命令行内核，不描述 SoundFlow 网页或手机客户端。先按[本分支安装说明](Install.md)安装当前源码；默认五个 CLI 音源与 Web 默认六个音源不同。示例中的平台链接、账号要求及第三方工具未在本轮逐一联网验收，实际可用性以平台响应和账号权限为准。SoundFlow 入口见[主 README](https://github.com/ofoz/musicdl/blob/feature/android-apk/README.md)。
+
 This guide explains the most common ways to use musicdl in both the command line and Python.
 It is written for practical, day-to-day usage, so the focus is on the workflows most users need first: searching songs, choosing music sources, downloading playlists, saving files to custom folders, and passing cookies or request settings when needed.
 

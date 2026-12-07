@@ -1,5 +1,15 @@
 # Release Log
 
+> 版本范围说明：Android、iOS 和 Python 内核各自独立编号。以下 SoundFlow 条目描述本分支；其后保留上游 Python 内核历史日志，不表示 SoundFlow 发布了同名移动端版本，也不保证历史第三方接口当前有效。
+
+## SoundFlow 分支
+
+- 2026-12-07：iOS 1.1.0 / 13 修复在线生成同步码的响应解码，统一映射后端 `sync_code`、`sync_url`、`expires_in`，保留六位码前导零；新增真实 Flask 响应与 Swift 生产模型的契约回归。客户端修复不要求更新服务器，IPA 构建通过，真机安装验收待完成。
+
+- 2026-12-07：Android 配置为 2.7.0 / 23，原生随机抽取使用全屏平铺翻牌、约 3 秒揭晓、居中放大及并行播放准备；iOS 1.1.0 / 12 修复平台同步歌单被排除出「我的歌单」抽取池。iOS 构建与选池回归通过，build 12 尚待真机安装验收。Android `f9b84e6` 的 APK 构建成功，但 API 29 / 34 界面测试失败；详见[文档核对记录](documentation-audit.md)。
+
+## 上游 Python 内核历史
+
 - 2026-10-16: Released musicdl v2.14.2 — performed monthly maintenance on common music clients and fixed broken API integrations in four affected clients.
 
 - 2026-10-10: Released musicdl v2.14.1 — monthly maintenance of third-party music clients: fixed API issues on four platforms and replaced three discontinued ones with similar alternatives.

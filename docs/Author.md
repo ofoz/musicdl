@@ -1,5 +1,7 @@
 # Personal Information
 
+> 本页保留上游 musicdl 作者 Zhenchao Jin / CharlesPikachu 的原始署名与个人介绍，下面的第一人称均指上游作者，不是 SoundFlow 分支维护者。SoundFlow 分支见[项目仓库](https://github.com/ofoz/musicdl/tree/feature/android-apk)；下列外部个人资料未在本轮重新核验。
+
 #### Homepage
 
 Personal Homepage: [https://charlespikachu.github.io/](https://charlespikachu.github.io/)

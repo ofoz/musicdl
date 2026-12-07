@@ -6,6 +6,8 @@
 
 # Soundtrack · 声轨
 
+> 这是仓库保留的独立示例，不是当前 SoundFlow 主程序；本目录的四音源、默认咪咕和 5000 端口仅适用于此示例。主项目的三端说明与部署见[仓库 README](../../README.md)。第三方接口可用性未在本轮重新实测。
+
 A modern web-based music **search / download / player** built on top of [musicdl](https://github.com/CharlesPikachu/musicdl).
 Supports NetEase Cloud Music, Kuwo, QQ Music, and Migu. **Only Migu is enabled by default** — the rest are one click away in the UI.
 

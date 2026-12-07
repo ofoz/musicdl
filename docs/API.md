@@ -1,6 +1,8 @@
 # Musicdl APIs
 
-This document describes the main public interfaces of `MusicClient`, `MusicClientCMD`, and `BaseMusicClient` based on the latest code version.
+> 本文是本仓库保留的 Python 内核接口参考，核对版本为 `musicdl` 2.14.2；不是 SoundFlow Web REST、Android 或 iOS API 文档。「签名」代码块只说明参数，不能直接当作 Python 调用执行。SoundFlow 使用与部署见[主 README](https://github.com/ofoz/musicdl/blob/feature/android-apk/README.md)，各功能 HTTP 接口见[文档目录](https://github.com/ofoz/musicdl/blob/feature/android-apk/docs/index.rst)。
+
+This document describes the main public interfaces of `MusicClient`, `MusicClientCMD`, and `BaseMusicClient` based on the checked-in Python core.
 
 ## `musicdl.musicdl.MusicClient`
 
@@ -8,7 +10,7 @@ This document describes the main public interfaces of `MusicClient`, `MusicClien
 
 Constructor:
 
-```python
+```text
 musicdl.musicdl.MusicClient(
     music_sources: list = [],
     init_music_clients_cfg: dict = {},
@@ -241,7 +243,7 @@ It supports three modes:
 
 Signature:
 
-```python
+```text
 musicdl.musicdl.MusicClientCMD(
     keyword: str,
     playlist_url: str,
@@ -408,7 +410,7 @@ For developers, this class provides the shared workflow for:
 
 Constructor:
 
-```python
+```text
 musicdl.modules.sources.BaseMusicClient(
     search_size_per_source: int = 5,
     auto_set_proxies: bool = False,

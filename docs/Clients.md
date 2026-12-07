@@ -1,5 +1,7 @@
 # Music Clients
 
+> 本文是 Python 内核的 57 个已注册客户端参考，客户端名已与本仓库注册表核对；不代表 SoundFlow Web / Android / iOS 暴露了全部音源。请先在仓库根目录按[源码安装说明](Install.md)安装；下面的源码安装命令在仓库根目录执行。外部链接、平台介绍、会员 Cookie 及第三方解析服务属于上游使用资料，本轮未逐一联网或真实账号验收；不提供会员账号，也不保证免登录、会员音质或所有接口当前可用。
+
 This section explains how to use all music clients supported by musicdl, covering two main scenarios: direct use from the terminal and integration within Python code.
 
 ## Platforms in Greater China
@@ -49,13 +51,13 @@ BilibiliMusicClient requires no additional CLI tools such as ffmpeg or N_m3u8DL-
   music_client.startcmdui()
   ```
 
-#### BodianMusicClient (Built-in Premium Account)
+#### BodianMusicClient
 
-[Bodian Music](https://bodian.kuwo.cn/) is a streamlined QQ Music app offering over 100 million licensed songs, one-tap listening, personalized recommendations, scene-based radio, customizable players, and immersive music backgrounds.
+[Bodian Music](https://bodian.kuwo.cn/) is the platform targeted by `BodianMusicClient`. Search, playlist parsing and download behavior depend on the available endpoints and account permissions.
 
 BodianMusicClient supports downloading music from the platform mentioned above.
 
-BodianMusicClient requires no additional command-line tools such as ffmpeg or N_m3u8DL-RE, just install it with pip install musicdl and start using it right away.
+BodianMusicClient requires no additional command-line tools such as ffmpeg or N_m3u8DL-RE, just install it with `python -m pip install -e .` and start using it right away.
 
 (1) Command-Line Usage
 
@@ -139,7 +141,7 @@ BodianMusicClient requires no additional command-line tools such as ffmpeg or N_
 
 FiveSingMusicClient can be used to download music from the music platform mentioned above.
 
-Using FiveSingMusicClient does not require installing any extra command-line tools like ffmpeg or N_m3u8DL-RE. Simply run pip install musicdl and you can start using it right away.
+Using FiveSingMusicClient does not require installing any extra command-line tools like ffmpeg or N_m3u8DL-RE. Simply run `python -m pip install -e .` and you can start using it right away.
 
 (1) Command-Line Usage
 
@@ -213,13 +215,13 @@ Using FiveSingMusicClient does not require installing any extra command-line too
   music_client.download(song_infos=song_infos)
   ```
 
-#### KugouMusicClient (Built-in Premium Account)
+#### KugouMusicClient
 
 [KuGou Music](http://www.kugou.com/) is a major Chinese online music platform that offers songs, charts, playlists, music videos, audiobooks, and live content.
 
 Music from the above platform can be downloaded using KugouMusicClient.
 
-KugouMusicClient works out of the box with no need for extra CLI dependencies such as ffmpeg or N_m3u8DL-RE — all you need is pip install musicdl.
+KugouMusicClient works out of the box with no need for extra CLI dependencies such as ffmpeg or N_m3u8DL-RE — all you need is `python -m pip install -e .`.
 
 (1) Command-Line Usage
 
@@ -302,7 +304,7 @@ KugouMusicClient works out of the box with no need for extra CLI dependencies su
   music_client.download(song_infos=song_infos)
   ```
 
-#### KuwoMusicClient (Built-in Premium Account)
+#### KuwoMusicClient
 
 [Kuwo Music](http://www.kuwo.cn/) is a major Chinese online music platform that offers high-quality music streaming, charts, playlists, radio, and downloadable songs.
 
@@ -515,13 +517,13 @@ MOOVMusicClient works out of the box without requiring additional command-line t
   music_client.download(song_infos=song_infos)
   ```
 
-#### NeteaseMusicClient (Built-in Premium Account)
+#### NeteaseMusicClient
 
 [NetEase Cloud Music](https://music.163.com/) is one of China’s most popular music streaming platforms, known for its vast song library, personalized recommendations, and active user community.
 
 NeteaseMusicClient makes it possible to download music from the above platform.
 
-There is no need to install extra tools such as ffmpeg or N_m3u8DL-RE to use NeteaseMusicClient. A simple pip install musicdl is all it takes.
+There is no need to install extra tools such as ffmpeg or N_m3u8DL-RE to use NeteaseMusicClient. A simple `python -m pip install -e .` is all it takes.
 
 (1) Command-Line Usage
 
@@ -671,7 +673,7 @@ QianqianMusicClient comes ready to use without relying on additional CLI tools l
   music_client.download(song_infos=song_infos)
   ```
 
-#### QQMusicClient (Built-in Premium Account)
+#### QQMusicClient
 
 [QQ Music](https://y.qq.com/) is a high-quality music streaming platform offering a vast licensed song library, new releases, charts, playlists, MVs, and digital albums. 
 
@@ -749,13 +751,13 @@ To use QQMusicClient, you do not need any extra command-line tools such as ffmpe
   music_client.download(song_infos=song_infos)
   ```
 
-#### SodaMusicClient (Built-in Premium Account)
+#### SodaMusicClient
 
 [Soda Music](https://www.douyin.com/qishui/) is Douyin’s official music streaming app, designed to help users discover and enjoy personalized songs anytime, anywhere.
 
 Music from the above-mentioned platform can be fetched using SodaMusicClient.
 
-SodaMusicClient offers an out-of-the-box experience: no extra CLI tools like ffmpeg or N_m3u8DL-RE are required, and pip install musicdl is all you need.
+SodaMusicClient offers an out-of-the-box experience: no extra CLI tools like ffmpeg or N_m3u8DL-RE are required, and `python -m pip install -e .` is all you need.
 
 (1) Command-Line Usage
 
@@ -772,10 +774,10 @@ SodaMusicClient offers an out-of-the-box experience: no extra CLI tools like ffm
   ```python
   SODA_MUSIC_REQUIRED_COOKIES = {
     'cookies': 'ttwid=1|fqVX...5a72; passport_csrf_token=87b410...207c; passport_csrf_token_default=87b410...207c; d_ticket=b654f9...b1f; passport_mfa_token=CjahRQ...s5rw; odin_tt=5f5c92...f1dd; passport_assist_user=CkGoZ3...y3rT; n_mh=geOcP6...6gMI; passport_auth_status=ca3fdc...07f,; passport_auth_status_ss=ca3fdc...07f,; sid_guard=e28737...GMT; uid_tt=bfc1f3...eca0; uid_tt_ss=bfc1f3...eca0; sid_tt=e28737...6850; sessionid=e28737...6850; sessionid_ss=e28737...6850; session_tlb_tag=sttt|6...aI; is_staff_user=fa...se; has_biz_token=fa...se; sid_ucp_v1=1.0.0...Njg1MA; ssid_ucp_v1=1.0.0...Njg1MA', 
-	'device_id': 'xxx',
-	'x_helios': 'xxx',
-	'x_medusa': 'xxx',
-	'iid': 'xxx',
+    'device_id': 'xxx',
+    'x_helios': 'xxx',
+    'x_medusa': 'xxx',
+    'iid': 'xxx',
   }
   ```
   
@@ -958,7 +960,7 @@ To use AppleMusicClient, you will need extra CLI tools such as [FFmpeg](https://
     - `atmos`
     - `ac3`
     - `alac`
-	
+
     However, if you are downloading with subscriber cookies alone, the highest quality currently available is `aac-legacy`.
 
 - Using the wrapper server to search for and download songs:
@@ -1197,7 +1199,7 @@ CCMixterMusicClient works out of the box without relying on external command-lin
   music_client.download(song_infos=song_infos)
   ```
 
-#### DeezerMusicClient (Built-in Premium Account)
+#### DeezerMusicClient
 
 [Deezer](https://www.deezer.com/us/) is a music streaming platform that lets users listen to over 120 million tracks, podcasts, playlists, and other audio content online.
 
@@ -1422,7 +1424,7 @@ JamendoMusicClient requires only a pip installation of musicdl, with no addition
   music_client.download(song_infos=song_infos)
   ```
 
-#### JooxMusicClient (Built-in Premium Account)
+#### JooxMusicClient
 
 [JOOX](https://www.joox.com/intl) is a music streaming platform by Tencent that offers over 40 million songs, playlists, karaoke, live broadcasting, and social audio features.
 
@@ -1606,7 +1608,7 @@ OpenGameArtMusicClient does not require any additional CLI tools, such as ffmpeg
   music_client.startcmdui()
   ```
 
-#### QobuzMusicClient (Built-in Premium Account)
+#### QobuzMusicClient
 
 [Qobuz](https://play.qobuz.com/discover) is a high-resolution music streaming and download platform that offers more than 100 million tracks in CD-quality and Hi-Res audio for music listening and discovery.
 
@@ -1771,7 +1773,7 @@ To use SoundCloudMusicClient, you will need a few extra CLI tools, including [FF
   music_client.download(song_infos=song_infos)
   ```
 
-#### SpotifyMusicClient (Built-in Premium Account)
+#### SpotifyMusicClient
 
 [Spotify](https://open.spotify.com/) is a global audio streaming platform where users can listen to music, podcasts, and playlists through its web player and apps.
 
@@ -1881,7 +1883,7 @@ SunoMusicClient works out of the box with only musicdl installed and does not re
   music_client.download(song_infos=song_infos)
   ```
 
-#### TIDALMusicClient (Built-in Premium Account)
+#### TIDALMusicClient
 
 [TIDAL](https://tidal.com/) is a music streaming platform that offers millions of tracks, albums, playlists, and videos, with a focus on high-fidelity audio quality.
 
@@ -1967,7 +1969,7 @@ No external command-line dependencies, including ffmpeg and N_m3u8DL-RE, are req
   music_client.startcmdui()
   ```
 
-#### YouTubeMusicClient (Built-in Premium Account)
+#### YouTubeMusicClient
 
 [YouTube Music](https://music.youtube.com/) is Google’s music streaming platform, offering access to over 100 million songs, albums, playlists, remixes, and music videos for listening and discovery.
 
@@ -2000,7 +2002,7 @@ YouTubeMusicClient comes with an extra dependency on [Node.js](https://nodejs.or
 
 ITunesMusicClient is the go-to tool for downloading audio from the above platform.
 
-With ITunesMusicClient, all you need is pip install musicdl; there are no extra CLI dependencies or complicated configuration steps.
+With ITunesMusicClient, all you need is `python -m pip install -e .`; there are no extra CLI dependencies or complicated configuration steps.
 
 (1) Command-Line Usage
 
@@ -2026,7 +2028,7 @@ With ITunesMusicClient, all you need is pip install musicdl; there are no extra 
 
 LizhiMusicClient is the right tool for downloading audio content from the platform above.
 
-LizhiMusicClient works out of the box with just pip install musicdl — no extra CLI tools or complicated setup required.
+LizhiMusicClient works out of the box with just `python -m pip install -e .` — no extra CLI tools or complicated setup required.
 
 (1) Command-Line Usage
 
@@ -2176,7 +2178,7 @@ You can start using LRTSMusicClient right after installing musicdl via pip, with
 
 With QingtingMusicClient, audio from the platform above can be downloaded easily.
 
-QingtingMusicClient keeps things easy: no additional CLI tools to install, just pip install musicdl and you’re all set.
+QingtingMusicClient keeps things easy: no additional CLI tools to install, just `python -m pip install -e .` and you’re all set.
 
 (1) Command-Line Usage
 
@@ -2408,7 +2410,7 @@ The following table summarizes all music platforms currently supported by JBSouM
 | Kuwo                    | 酷我音乐                           | https://www.kuwo.cn                   | `kuwo`                       |
 | Kugou                   | 酷狗音乐                           | https://www.kugou.com/                | `kugou`                      |
 
-Using JBSouMusicClient is simple: just pip install musicdl. No additional tools like ffmpeg or N_m3u8DL-RE are required.
+Using JBSouMusicClient is simple: just `python -m pip install -e .`. No additional tools like ffmpeg or N_m3u8DL-RE are required.
 
 (1) Command-Line Usage
 
@@ -2533,7 +2535,7 @@ The following table shows all music platforms that TuneHubMusicClient currently 
 | NetEase Cloud Music     | 网易云音乐                         | https://music.163.com                 | `netease`                    |
 | Kuwo                    | 酷我音乐                           | https://www.kuwo.cn                   | `kuwo`                       |
 
-To use TuneHubMusicClient, all you need is pip install musicdl. You don’t have to install ffmpeg, N_m3u8DL-RE, or any other CLI tools.
+To use TuneHubMusicClient, all you need is `python -m pip install -e .`. You don’t have to install ffmpeg, N_m3u8DL-RE, or any other CLI tools.
 
 (1) Command-Line Usage
 
@@ -2633,7 +2635,7 @@ XiaoBaiMusicClient does not depend on external command-line tools such as ffmpeg
 
 When downloading music from the platform above, BuguyyMusicClient is the tool to use.
 
-No extra CLI tools like ffmpeg or N_m3u8DL-RE are needed. Just run pip install musicdl and start using BuguyyMusicClient right away.
+No extra CLI tools like ffmpeg or N_m3u8DL-RE are needed. Just run `python -m pip install -e .` and start using BuguyyMusicClient right away.
 
 (1) Command-Line Usage
 
@@ -2675,7 +2677,7 @@ No extra CLI tools like ffmpeg or N_m3u8DL-RE are needed. Just run pip install m
 
 FangpiMusicClient makes it easy to download music from the platform above.
 
-FangpiMusicClient works out of the box with just pip install musicdl — no ffmpeg, no N_m3u8DL-RE, and no other CLI tools required.
+FangpiMusicClient works out of the box with just `python -m pip install -e .` — no ffmpeg, no N_m3u8DL-RE, and no other CLI tools required.
 
 (1) Command-Line Usage
 
@@ -2746,7 +2748,7 @@ Using FiveSongMusicClient does not require the installation of any additional co
 
 Downloading music from the platform above is possible with GequbaoMusicClient.
 
-GequbaoMusicClient saves you from dealing with extra CLI dependencies like ffmpeg or N_m3u8DL-RE — a simple pip install musicdl is all it takes.
+GequbaoMusicClient saves you from dealing with extra CLI dependencies like ffmpeg or N_m3u8DL-RE — a simple `python -m pip install -e .` is all it takes.
 
 (1) Command-Line Usage
 
@@ -2872,7 +2874,7 @@ GequkeMusicClient works out of the box, requiring no additional command-line too
 
 You may use HTQYYMusicClient to download music from the platform above.
 
-There is no need to set up external command-line tools like ffmpeg or N_m3u8DL-RE when using HTQYYMusicClient. A single pip install musicdl is enough.
+There is no need to set up external command-line tools like ffmpeg or N_m3u8DL-RE when using HTQYYMusicClient. A single `python -m pip install -e .` is enough.
 
 (1) Command-Line Usage
 
@@ -2980,7 +2982,7 @@ LeedodoMusicClient does not require external command-line tools such as ffmpeg o
 
 We can download songs from the platform above through MituMusicClient.
 
-No extra setup. No external CLI tools. Just pip install musicdl and MituMusicClient is ready to use.
+No extra setup. No external CLI tools. Just `python -m pip install -e .` and MituMusicClient is ready to use.
 
 (1) Command-Line Usage
 
@@ -3106,7 +3108,7 @@ Getting started is straightforward: install musicdl with pip, and SgogoMusicClie
 
 TwoT58MusicClient is available for downloading music from the platform above.
 
-TwoT58MusicClient is designed for hassle-free use: no additional CLI tools like ffmpeg or N_m3u8DL-RE are needed, and a simple pip install musicdl gets everything ready.
+TwoT58MusicClient is designed for hassle-free use: no additional CLI tools like ffmpeg or N_m3u8DL-RE are needed, and a simple `python -m pip install -e .` gets everything ready.
 
 (1) Command-Line Usage
 
@@ -3179,7 +3181,7 @@ XiagebaMusicClient does not rely on external command-line utilities such as FFmp
 
 XMFWAVMusicClient provides seamless access to music downloads from the platform above, with no external CLI tooling required.
 
-Unlike workflows that rely on utilities such as ffmpeg or N_m3u8DL-RE, XMFWAVMusicClient works out of the box with a simple pip install musicdl.
+Unlike workflows that rely on utilities such as ffmpeg or N_m3u8DL-RE, XMFWAVMusicClient works out of the box with a simple `python -m pip install -e .`.
 
 (1) Command-Line Usage
 
@@ -3221,7 +3223,7 @@ Unlike workflows that rely on utilities such as ffmpeg or N_m3u8DL-RE, XMFWAVMus
 
 Music downloads from the platform above can be handled by YinyuedaoMusicClient.
 
-You don’t need to install any extra tools like ffmpeg or N_m3u8DL-RE to use YinyuedaoMusicClient — just pip install musicdl and you’re good to go.
+You don’t need to install any extra tools like ffmpeg or N_m3u8DL-RE to use YinyuedaoMusicClient — just `python -m pip install -e .` and you’re good to go.
 
 (1) Command-Line Usage
 

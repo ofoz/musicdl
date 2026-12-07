@@ -1,24 +1,33 @@
 # Musicdl Installation
 
+本文区分 SoundFlow 分支安装与上游 Python 内核资料，核对日期为 2026-12-07。Web / Android / iOS 的运行和打包入口见[主 README](https://github.com/ofoz/musicdl/blob/feature/android-apk/README.md)；下方可选工具只用于指定 Python 音源，不是安装手机 App 的通用前提。
+
 #### Environment Requirements
 
 - Operating system: Linux, macOS, or Windows.
-- Python version: Python 3.10+ with requirements in [musicdl requirements.txt](https://github.com/CharlesPikachu/musicdl/blob/master/requirements.txt).
+- Python：推荐与 Docker 一致的 3.11；安装[本仓库 requirements.txt](https://github.com/ofoz/musicdl/blob/feature/android-apk/requirements.txt)。依赖包含本地扩展，其他 Python / 系统组合是否有可安装的轮子需实际验证。
+- SoundFlow 账号服务需要 Node 24 及 npm；`requirements.txt` 包含 `nodejs-wheel`，现有 Node 可通过 `SOUNDFLOW_NODE` 指定。
 
 #### Installation Instructions
 
-You have three installation methods to choose from,
+安装当前 SoundFlow 分支：
 
-```sh
-# from pip
-pip install musicdl
-# from github repo method-1
-pip install git+https://github.com/CharlesPikachu/musicdl.git@master
-# from github repo method-2
-git clone https://github.com/CharlesPikachu/musicdl.git
+```bash
+git clone --branch feature/android-apk https://github.com/ofoz/musicdl.git
 cd musicdl
-python setup.py install
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install -e .
+npm ci --prefix musicdl/web/account_gateway --omit=dev --ignore-scripts --no-audit --no-fund
+python -m musicdl.web --host 127.0.0.1 --port 5050 --no-browser
 ```
+
+以上虚拟环境激活命令用于 Linux / macOS；Windows 使用 `.venv\Scripts\Activate.ps1` 或对应终端命令。不能跨系统复用虚拟环境。`pip install musicdl` 或安装 CharlesPikachu 上游仓库取得的是上游包，不等于本分支，也不包含这里新增的 Android / iOS 工程及账号服务改动。Docker 方式见[主 README](https://github.com/ofoz/musicdl/blob/feature/android-apk/README.md)。
+
+#### 上游 Python 音源的可选工具
+
+以下保留工具用途和安装参考；外部下载页、包管理器和第三方音源未在本轮逐一重新验证。是否需要及具体调用参数以选用的客户端源码为准，不表示安装工具后即可取得受限内容。
 
 Certain music clients supported by musicdl require extra CLI tools to function correctly, mainly to decrypt encrypted search and download requests, as well as protected audio files. These tools include:
 
@@ -130,7 +139,7 @@ Certain music clients supported by musicdl require extra CLI tools to function c
   Verify that the installation was successful:
 
   ```bash
-  python -c "import shutil; print(shutil.which('amdecrypt'))"
+  python -c "import shutil; path = shutil.which('amdecrypt'); print(path or 'amdecrypt not found'); raise SystemExit(0 if path else 1)"
   ```
 
   If the command prints the full path of `amdecrypt` without an error, amdecrypt was installed successfully.
