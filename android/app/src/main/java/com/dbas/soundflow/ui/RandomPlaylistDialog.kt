@@ -11,7 +11,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.RectangleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.Close
@@ -43,6 +42,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.dbas.soundflow.AppViewModel
 import com.dbas.soundflow.data.Api
+import com.dbas.soundflow.data.PlaylistDraw
 import com.dbas.soundflow.data.Playlist
 import kotlinx.coroutines.delay
 import kotlin.math.PI
@@ -91,7 +91,7 @@ internal fun RandomPlaylistPanel(
     val choosing = state.phase == "choose"
     Surface(modifier.then(if (fullscreen) Modifier.fillMaxSize() else Modifier.widthIn(max = 460.dp).fillMaxWidth())
         .testTag("random-playlist-dialog"),
-        shape = if (fullscreen) RectangleShape else RoundedCornerShape(22.dp),
+        shape = if (fullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(22.dp),
         color = if (fullscreen) palette.page else palette.panel) {
         Box(if (fullscreen) Modifier.fillMaxSize() else Modifier, contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth()
