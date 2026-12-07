@@ -162,4 +162,14 @@ struct SyncPayload: Codable, Sendable {
         preferences = try container.decodeIfPresent([String: JSONValue].self, forKey: .preferences) ?? [:]
     }
 }
-struct SyncCreateResponse: Decodable, Sendable { var success = false; var code = ""; var url = ""; var expiresIn = 900; var error: String?; enum CodingKeys: String, CodingKey { case success, code, url, error; case expiresIn = "expires_in" } }
+struct SyncCreateResponse: Decodable, Sendable {
+    var success = false
+    var code = ""
+    var url = ""
+    var expiresIn = 900
+    var error: String?
+    enum CodingKeys: String, CodingKey {
+        case success, error
+        case code = "sync_code", url = "sync_url", expiresIn = "expires_in"
+    }
+}

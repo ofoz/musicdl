@@ -109,10 +109,9 @@ final class SoundFlowAPI: @unchecked Sendable {
         return payload
     }
     func createSync(_ payload: SyncPayload) async throws -> SyncCreateResponse {
-        struct Response: Decodable, Sendable { var success = false; var code = ""; var url = ""; var expires = 900; var error: String?; enum CodingKeys: String, CodingKey { case success, code, url, error; case expires = "expires_in" } }
-        let result: Response = try await post("/api/sync/create", body: payload)
+        let result: SyncCreateResponse = try await post("/api/sync/create", body: payload)
         guard result.success else { throw APIError.message(result.error ?? "同步码生成失败") }
-        return SyncCreateResponse(success: result.success, code: result.code, url: result.url, expiresIn: result.expires, error: result.error)
+        return result
     }
 }
 
