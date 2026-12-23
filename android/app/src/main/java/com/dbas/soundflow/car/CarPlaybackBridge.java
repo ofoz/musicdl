@@ -28,8 +28,8 @@ public final class CarPlaybackBridge {
         player = value;
         Action action;
         while ((action = PENDING.poll()) != null) {
-            Action value = action;
-            MAIN.post(() -> execute(value));
+            Action pendingAction = action;
+            MAIN.post(() -> execute(pendingAction));
         }
     }
 

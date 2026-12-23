@@ -323,10 +323,10 @@ public final class MediaCenterBridge {
                 NativeMedia.Item item = new NativeMedia.Item();
                 item.mediaId = mediaItem.mediaId == null ? "" : mediaItem.mediaId;
                 item.uuid = item.mediaId;
-                item.title = text(meta.getTitle());
-                item.artist = text(meta.getArtist());
-                item.album = text(meta.getAlbumTitle());
-                item.artWork = meta.getArtworkUri();
+                item.title = text(meta.title);
+                item.artist = text(meta.artist);
+                item.album = text(meta.albumTitle);
+                item.artWork = meta.artworkUri;
                 item.duration = durationMs(p, mediaItem);
                 item.sourceType = ProxyConfig.SOURCE_ONLINE;
                 item.positionInQueue = i;
@@ -342,10 +342,10 @@ public final class MediaCenterBridge {
             if (current != null) {
                 MediaMetadata meta = current.mediaMetadata;
                 NowPlaying.mediaId = current.mediaId == null ? "" : current.mediaId;
-                NowPlaying.title = text(meta.getTitle());
-                NowPlaying.artist = text(meta.getArtist());
-                NowPlaying.album = text(meta.getAlbumTitle());
-                NowPlaying.artwork = meta.getArtworkUri() == null ? null : meta.getArtworkUri().toString();
+                NowPlaying.title = text(meta.title);
+                NowPlaying.artist = text(meta.artist);
+                NowPlaying.album = text(meta.albumTitle);
+                NowPlaying.artwork = meta.artworkUri == null ? null : meta.artworkUri.toString();
                 NativeMedia.Item currentItem = NowPlaying.playlist.get(currentIndex);
                 currentItem.duration = NowPlaying.durationMs;
                 currentItem.lyricContent = NowPlaying.lyric;
