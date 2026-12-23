@@ -206,17 +206,36 @@ class PlayerController(context: Context) {
     }
 
     private fun Track.toMediaItem(): MediaItem {
+        val stableId = listOf(source, identifier, songName, singers).joinToString("|")
+            .ifBlank { streamUrl }
         val meta = MediaMetadata.Builder()
-            .setExtras(Bundle().apply { putString("soundflow_track", AppJson.encodeToString(this@toMediaItem)) })
+            .setExtras(Bundle().apply {
+                putString("soundflow_track", AppJson.encodeToString(this@toMediaItem))
+                putLong("soundflow_duration_ms", parseDurationMs(duration))
+            })
             .setTitle(songName)
             .setArtist(singers)
             .setAlbumTitle(album.ifEmpty { sourceLabel })
             .setArtworkUri(android.net.Uri.parse(Api.absolute(coverUrl)))
             .build()
         return MediaItem.Builder()
+            .setMediaId(stableId)
             .setUri(Api.absolute(streamUrl))
             .setMediaMetadata(meta)
             .setTag(this)
             .build()
+    }
+
+    private fun parseDurationMs(value: String): Long {
+        if (value.isBlank()) return 0L
+        return runCatching {
+            val parts = value.split(":").map { it.toDouble() }
+            val seconds = when (parts.size) {
+                2 -> parts[0] * 60 + parts[1]
+                3 -> parts[0] * 3600 + parts[1] * 60 + parts[2]
+                else -> value.toDouble()
+            }
+            (seconds * 1000).toLong().coerceAtLeast(0L)
+        }.getOrDefault(0L)
     }
 }

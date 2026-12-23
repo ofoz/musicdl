@@ -7,6 +7,8 @@ import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import com.dbas.soundflow.car.CarPlaybackBridge
+import com.dbas.soundflow.car.MediaCenterBridge
 
 /**
  * 后台播放服务：ExoPlayer + MediaSession。
@@ -30,6 +32,14 @@ class PlaybackService : MediaSessionService() {
             )
             .setHandleAudioBecomingNoisy(true)
             .build()
+        CarPlaybackBridge.attach(player)
+        MediaCenterBridge.init(this)
+        MediaCenterBridge.updateFromPlayer(player)
+        player.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                MediaCenterBridge.updateFromPlayer(player)
+            }
+        })
         mediaSession = MediaSession.Builder(this, player)
             .setCallback(object : MediaSession.Callback {
                 override fun onConnect(
@@ -62,6 +72,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         mediaSession?.run {
+            CarPlaybackBridge.detach(player as ExoPlayer)
             player.release()
             release()
             mediaSession = null

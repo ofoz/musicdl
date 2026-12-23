@@ -37,5 +37,15 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- 吉利 / 领克 Flyme Auto 恢复上次音源。 -->
+        <receiver
+            android:name=".car.RecoverReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.dbas.soundflow.RECOVER" />
+                <action android:name="com.dbas.soundflow.PLAY" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

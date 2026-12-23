@@ -27,6 +27,7 @@ import com.dbas.soundflow.data.Lyrics
 import com.dbas.soundflow.data.LyricParser
 import com.dbas.soundflow.data.lyricKey
 import com.dbas.soundflow.playback.PlayerController
+import com.dbas.soundflow.car.MediaCenterBridge
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -427,12 +428,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val key = track.lyricKey()
         val cached = lyricCache[key] ?: LyricParser.parse(track.lyric).takeIf { it.lines.isNotEmpty() }
         _lyricState.value = LyricState(document = cached, loading = cached == null || refresh)
-        if (cached != null && !refresh) return
+        if (cached != null && !refresh) {
+            if (track.lyric.isNotBlank()) MediaCenterBridge.updateLyric(track.lyric)
+            return
+        }
         lyricJob = viewModelScope.launch {
             try {
-                val document = LyricParser.parse(Api.lyrics(track))
+                val rawLyric = Api.lyrics(track)
+                val document = LyricParser.parse(rawLyric)
                 // 旧请求即使较晚完成，也不能把上一首歌词写回当前播放器。
                 if (request != lyricRequest || player.state.value.currentTrack?.lyricKey() != key) return@launch
+                MediaCenterBridge.updateLyric(rawLyric)
                 if (document.lines.isNotEmpty()) {
                     lyricCache[key] = document
                     if (lyricCache.size > 32) lyricCache.remove(lyricCache.keys.first())
