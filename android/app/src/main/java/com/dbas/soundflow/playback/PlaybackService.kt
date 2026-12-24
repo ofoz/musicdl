@@ -1,6 +1,12 @@
 package com.dbas.soundflow.playback
 
 import android.content.Intent
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.os.Build
+import android.content.pm.ServiceInfo
+import androidx.core.app.NotificationCompat
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Player
@@ -20,6 +26,11 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        // 车机媒体中心会在进程已退出时通过 startForegroundService() 重新拉起本服务。
+        // MediaSessionService 只有在检测到实际播放后才会自动更新媒体通知；如果此时还没有
+        // 播放队列，Android 12+ 会因未及时调用 startForeground() 判定服务 ANR 并杀进程。
+        // 先发布一个轻量占位通知，后续由 Media3 的媒体通知覆盖它。
+        startForegroundImmediately()
         val player = ExoPlayer.Builder(this)
             // 系统通知与蓝牙的“上一曲”始终切换曲目，播放超过三秒也不回到本曲开头。
             .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
@@ -58,6 +69,42 @@ class PlaybackService : MediaSessionService() {
                 }
             })
             .build()
+    }
+
+    private fun startForegroundImmediately() {
+        val channelId = "soundflow_playback"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                channelId,
+                "SoundFlow 播放",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                setShowBadge(false)
+                description = "SoundFlow 后台播放"
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+        val notification: Notification = NotificationCompat.Builder(this, channelId)
+            .setSmallIcon(com.dbas.soundflow.R.drawable.ic_launcher_foreground)
+            .setContentTitle("SoundFlow 音悦台")
+            .setContentText("播放器已连接")
+            .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
+            .setOngoing(true)
+            .setShowWhen(false)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                FOREGROUND_NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            )
+        } else {
+            startForeground(FOREGROUND_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private companion object {
+        const val FOREGROUND_NOTIFICATION_ID = 1001
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? =
