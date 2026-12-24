@@ -64,25 +64,31 @@ public final class NativeUplink {
             Boolean state = svc.updateMusicPlaybackState(token, client.infoBinder());
 
             List<NativeMedia.Item> items = items();
-            svc.updateMediaList(token, SOURCE, 0, items);
-            svc.updatePlaylist(token, SOURCE, items);
+            // 车机 G636 的 CenterMediaControl 对空队列处理有空指针：
+            // onMediaQueueChanged 会直接解引用 queue。没有曲目时只同步播放状态，
+            // 等第一首曲目就绪后再发布媒体列表和内容，避免车机媒体中心反复报 NPE。
+            Boolean content = null;
+            if (!items.isEmpty()) {
+                svc.updateMediaList(token, SOURCE, 0, items);
+                svc.updatePlaylist(token, SOURCE, items);
 
-            List<NativeMedia.Content> contents = new ArrayList<NativeMedia.Content>();
-            NativeMedia.Content c = new NativeMedia.Content();
-            c.id = LIST_ID;
-            c.title = "在线音乐";
-            c.pendingIntent = NowPlaying.launchIntent;
-            contents.add(c);
-            Boolean content = svc.updateMediaContent(token, contents);
+                List<NativeMedia.Content> contents = new ArrayList<NativeMedia.Content>();
+                NativeMedia.Content c = new NativeMedia.Content();
+                c.id = LIST_ID;
+                c.title = "在线音乐";
+                c.pendingIntent = NowPlaying.launchIntent;
+                contents.add(c);
+                content = svc.updateMediaContent(token, contents);
 
-            NativeMedia.MediaList ml = new NativeMedia.MediaList();
-            ml.title = "在线音乐";
-            ml.sourceType = SOURCE;
-            ml.mediaListId = LIST_ID;
-            ml.mediaListType = SOURCE;
-            ml.mediaList = items;
-            ml.pendingIntent = NowPlaying.launchIntent;
-            svc.updateMediaPlayList(token, ml);
+                NativeMedia.MediaList ml = new NativeMedia.MediaList();
+                ml.title = "在线音乐";
+                ml.sourceType = SOURCE;
+                ml.mediaListId = LIST_ID;
+                ml.mediaListType = SOURCE;
+                ml.mediaList = items;
+                ml.pendingIntent = NowPlaying.launchIntent;
+                svc.updateMediaPlayList(token, ml);
+            }
 
             svc.updateCurrentProgress(token, NowPlaying.positionMs);
             if (NowPlaying.lyric != null && NowPlaying.lyric.length() > 0) {

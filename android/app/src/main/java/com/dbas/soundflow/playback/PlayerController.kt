@@ -80,7 +80,9 @@ class PlayerController(context: Context) {
                         )
                     }
 
-                    override fun onPlayerError(error: PlaybackException) { retryCurrent(automatic = true) }
+                    override fun onPlayerError(error: PlaybackException) {
+                        retryCurrent(automatic = true)
+                    }
 
                     override fun onPlaybackStateChanged(playbackState: Int) {
                         _state.value = _state.value.copy(
@@ -168,7 +170,7 @@ class PlayerController(context: Context) {
         val track = queue.getOrNull(index) ?: return
         val key = track.favoriteKey()
         if (automatic && attemptedKey == key) {
-            _state.value = _state.value.copy(error = "这首歌暂时无法播放，可重试或切换下一首", recovering = false)
+            advanceAfterFailure(c, index, "当前音源连续失败，已切换下一首")
             return
         }
         recovery?.cancel()
@@ -188,8 +190,42 @@ class PlayerController(context: Context) {
                 if (resume) c.play()
                 _state.value = _state.value.copy(currentTrack = resolved, queue = queue, recovering = false)
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { _state.value = _state.value.copy(error = NetworkErrors.message(e, "音源恢复失败，请重试"), recovering = false) }
+            catch (e: Exception) {
+                if (automatic) {
+                    advanceAfterFailure(c, index, "音源恢复失败，已切换下一首")
+                } else {
+                    _state.value = _state.value.copy(
+                        error = NetworkErrors.message(e, "音源恢复失败，请重试"),
+                        recovering = false
+                    )
+                }
+            }
         }
+    }
+
+    /**
+     * 直链超时或恢复失败时继续播放队列，避免 Media3 停在 Source error。
+     * 车机连续播放时某个平台的临时直链失效很常见，下一首通常仍可正常解析。
+     */
+    private fun advanceAfterFailure(c: MediaController, failedIndex: Int, message: String) {
+        if (queue.size <= 1 || c.mediaItemCount <= 1) {
+            _state.value = _state.value.copy(error = "当前歌曲暂时无法播放，请稍后重试", recovering = false)
+            return
+        }
+        val next = if (failedIndex + 1 < c.mediaItemCount) failedIndex + 1 else 0
+        recovery?.cancel()
+        autoplayRetry?.cancel()
+        attemptedKey = ""
+        c.seekToDefaultPosition(next)
+        c.prepare()
+        c.play()
+        _state.value = _state.value.copy(
+            currentTrack = queue.getOrNull(next),
+            positionMs = 0L,
+            durationMs = 0L,
+            error = message,
+            recovering = true
+        )
     }
 
     fun seekTo(positionMs: Long) = controller?.seekTo(positionMs)
