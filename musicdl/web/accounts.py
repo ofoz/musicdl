@@ -109,8 +109,11 @@ class AccountStore:
 
 class AccountGateway:
     """一个 Flask 进程管理一个 Node 子进程，通过私有管道通信。"""
-    def __init__(self, directory):
+    def __init__(self, directory, busy=lambda: False, idle_seconds=600):
         self.directory = str(directory)
+        self.busy = busy
+        self.idle_seconds = idle_seconds
+        self.keep_until = 0
         self.process = None
         self.lock = threading.RLock()
         self.pending = {}
@@ -128,7 +131,26 @@ class AccountGateway:
         env = dict(os.environ, SOUNDFLOW_ACCOUNT_STATE=self.directory, LOG_LEVEL='silent')
         process = subprocess.Popen([node, str(root / 'main.cjs')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding='utf-8', env=env, bufsize=1)
         self.process = process
+        self.keep_until = time.monotonic() + self.idle_seconds
+        self._schedule_idle(process, self.idle_seconds)
         threading.Thread(target=self._read, args=(process,), daemon=True).start()
+
+    def _schedule_idle(self, process, seconds):
+        timer = threading.Timer(seconds, self._check_idle, args=(process,))
+        timer.daemon = True
+        timer.start()
+
+    def _check_idle(self, process):
+        with self.lock:
+            if self.process is not process or process.poll() is not None:
+                return
+            remaining = self.keep_until - time.monotonic()
+            if remaining > 0 or self.pending or self.busy():
+                self._schedule_idle(process, remaining if remaining > 0 else self.idle_seconds)
+                return
+            # 关闭管道让 main.cjs 主动退出，兼容 nodejs-wheel 的 Python 启动器。
+            self.process = None
+            process.stdin.close()
 
     def _read(self, process):
         try:
@@ -136,20 +158,39 @@ class AccountGateway:
                 data = json.loads(line)
                 with self.lock:
                     future = self.pending.pop((process.pid, data['id']), None)
+                    if process is self.process:
+                        result = data.get('result')
+                        expires = result.get('expires_at', 0) if isinstance(result, dict) else 0
+                        # 扫码会话的过期时间来自协议服务，单位为毫秒。
+                        delay = max(self.idle_seconds, expires / 1000 - time.time())
+                        self.keep_until = max(self.keep_until, time.monotonic() + delay)
+                        del result
                 if future and not future.done():
                     if 'error' in data:
                         future.set_exception(AccountError(data['error'], data.get('status', 502)))
                     else:
                         future.set_result(data.get('result', {}))
+                # 等待下一条消息期间不持有整页歌单和结果对象。
+                del data, line, future
         except (ValueError, OSError):
             pass
         finally:
             with self.lock:
+                if self.process is process:
+                    self.process = None
                 for key in list(self.pending):
                     if key[0] == process.pid:
                         future = self.pending.pop(key)
                         if not future.done():
                             future.set_exception(AccountError('账号协议进程已停止，请重试', 503))
+
+            if not process.stdin.closed:
+                try:
+                    process.stdin.close()
+                except OSError:
+                    pass
+            process.stdout.close()
+            process.wait()
 
     def call(self, owner, platform, op, **args):
         future, identifier = Future(), uuid.uuid4().hex
@@ -182,9 +223,9 @@ class AccountGateway:
 class AccountService:
     def __init__(self, directory, gateway=None):
         self.store = AccountStore(directory)
-        self.gateway = gateway or AccountGateway(directory)
         self.lock = threading.RLock()
         self.active = {}
+        self.gateway = gateway or AccountGateway(directory, busy=lambda: bool(self.active))
         self.rates = defaultdict(deque)
 
     def limit(self, key, count, seconds=60):

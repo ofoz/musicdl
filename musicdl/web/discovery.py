@@ -56,9 +56,10 @@ class DiscoveryStore:
         if playlist is None:
             raise KeyError(identifier)
         with self.detail_lock:
-            cached = self.details.get(identifier)
-            if cached and self.clock() - cached['fetched_at'] < 600:
-                return cached
+            now = self.clock()
+            self.details = {key: item for key, item in self.details.items() if now - item['fetched_at'] < 600}
+            if identifier in self.details:
+                return self.details[identifier]
             result = self.read('v6/playlist/detail?' + urllib.parse.urlencode({'id': identifier}))
             info = result.get('playlist') or {}
             if result.get('code') != 200:
@@ -80,6 +81,9 @@ class DiscoveryStore:
                 raise ValueError('歌单暂无可用曲目')
             entry = dict(playlist, tracks=tracks, count=len(tracks), total=info.get('trackCount') or len(identifiers),
                          fetched_at=self.clock())
+            # 单张歌单最多 1000 首，限制轮换歌单占用的常驻空间。
+            if len(self.details) >= 5:
+                self.details.pop(next(iter(self.details)))
             self.details[identifier] = entry
             return entry
 

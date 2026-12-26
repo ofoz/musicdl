@@ -7,11 +7,8 @@ Author:
 import os
 import re
 import time
-import uuid
 import json
 import io
-import av
-import queue
 import tempfile
 import urllib.parse
 import threading
@@ -31,8 +28,7 @@ from .accounts import create_accounts_blueprint
 from .runtime_config import RuntimeConfig
 from .direct_download import create_direct_download_blueprint
 
-from musicdl import musicdl
-from musicdl.modules.sources import MusicClientBuilder, BuildMusicClient
+from .track_registry import TrackRegistry
 from musicdl.modules.utils import SongInfo, SongInfoUtils
 from musicdl.modules.utils.qqutils import QQMusicClientUtils
 
@@ -42,7 +38,6 @@ requests.packages.urllib3.disable_warnings()
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(HERE, 'static')
 DOWNLOAD_DIR = os.environ.get('MUSICDL_DOWNLOAD_DIR', os.path.join(os.getcwd(), 'musicdl_web_downloads'))
-os.makedirs(DOWNLOAD_DIR, exist_ok=True)
 
 # Sources definition with categories
 SUPPORTED_SOURCES = {
@@ -114,6 +109,7 @@ class ClientManager:
     def get_client(self, source_name):
         with self._lock:
             if source_name not in self._clients:
+                from musicdl.modules.sources import BuildMusicClient
                 self._clients[source_name] = BuildMusicClient(module_cfg={
                     'type': source_name,
                     'search_size_per_source': SEARCH_SIZE_PER_SOURCE,
@@ -126,137 +122,7 @@ class ClientManager:
 MANAGER = ClientManager()
 
 
-# Persistent Track Registry (跨进程/跨服务重启永久保留已注册音源直链与歌词)
-REGISTRY_CACHE_FILE = os.path.join(DOWNLOAD_DIR, '.track_registry.json')
-
-class TrackRegistry:
-    def __init__(self, cache_file=REGISTRY_CACHE_FILE):
-        self._lock = threading.Lock()
-        self._save_lock = threading.Lock()
-        self._tracks = {}
-        self.cache_file = cache_file
-        self._load_cache()
-
-    def _load_cache(self):
-        if not os.path.exists(self.cache_file):
-            return
-        try:
-            with open(self.cache_file, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-            for token, item in data.items():
-                song_dict = item.get('song_info', {})
-                song = SongInfo()
-                for k, v in song_dict.items():
-                    setattr(song, k, v)
-                self._tracks[token] = {
-                    'song_info': song,
-                    'source': item.get('source', ''),
-                    'headers': item.get('headers', {}),
-                    'cookies': item.get('cookies', {}),
-                    'created_at': item.get('created_at', time.time()),
-                }
-        except Exception:
-            pass
-
-    def _save_cache(self):
-        threading.Thread(target=self._save_cache_worker, daemon=True).start()
-
-    def _save_cache_worker(self):
-        if not self._save_lock.acquire(blocking=False):
-            return
-        try:
-            with self._lock:
-                items = list(self._tracks.items())[-2000:]
-                data = {}
-                for token, item in items:
-                    song = item['song_info']
-                    song_dict = {
-                        'song_name': getattr(song, 'song_name', ''),
-                        'singers': getattr(song, 'singers', ''),
-                        'album': getattr(song, 'album', ''),
-                        'duration': getattr(song, 'duration', ''),
-                        'file_size': getattr(song, 'file_size', ''),
-                        'ext': getattr(song, 'ext', 'mp3'),
-                        'download_url': getattr(song, 'download_url', ''),
-                        'lyric': getattr(song, 'lyric', ''),
-                        'cover_url': getattr(song, 'cover_url', ''),
-                        'source': getattr(song, 'source', item.get('source', '')),
-                    }
-                    data[token] = {
-                        'song_info': song_dict,
-                        'source': item['source'],
-                        'headers': item['headers'],
-                        'cookies': item['cookies'],
-                        'created_at': item['created_at'],
-                    }
-            tmp_file = f"{self.cache_file}.tmp_{os.getpid()}"
-            with open(tmp_file, 'w', encoding='utf-8') as f:
-                json.dump(data, f, ensure_ascii=False)
-            os.replace(tmp_file, self.cache_file)
-        except Exception:
-            pass
-        finally:
-            self._save_lock.release()
-
-    def add(self, song_info: SongInfo, source: str) -> str:
-        token = uuid.uuid4().hex[:16]
-        client = MANAGER.get_client(source)
-        headers = dict(getattr(client, 'default_download_headers', {}) or {})
-        headers.update(dict(getattr(song_info, 'default_download_headers', {}) or {}))
-        cookies = dict(getattr(client, 'default_download_cookies', {}) or {})
-        cookies.update(dict(getattr(song_info, 'default_download_cookies', {}) or {}))
-        
-        with self._lock:
-            self._tracks[token] = {
-                'song_info': song_info,
-                'source': source,
-                'headers': headers,
-                'cookies': cookies,
-                'created_at': time.time(),
-            }
-        self._save_cache()
-        return token
-
-    def add_batch(self, items: list) -> list:
-        """批量注册曲目：内存毫秒级就绪，后台线程异步持久化，彻底消除磁盘IO阻塞"""
-        tokens = []
-        client_cache = {}
-        with self._lock:
-            for song_info, source in items:
-                token = uuid.uuid4().hex[:16]
-                if source not in client_cache:
-                    client = MANAGER.get_client(source)
-                    client_cache[source] = (
-                        dict(getattr(client, 'default_download_headers', {}) or {}),
-                        dict(getattr(client, 'default_download_cookies', {}) or {})
-                    )
-                c_headers, c_cookies = client_cache[source]
-                headers = dict(c_headers)
-                headers.update(dict(getattr(song_info, 'default_download_headers', {}) or {}))
-                cookies = dict(c_cookies)
-                cookies.update(dict(getattr(song_info, 'default_download_cookies', {}) or {}))
-                self._tracks[token] = {
-                    'song_info': song_info,
-                    'source': source,
-                    'headers': headers,
-                    'cookies': cookies,
-                    'created_at': time.time(),
-                }
-                tokens.append(token)
-        self._save_cache()
-        return tokens
-
-    def get(self, token: str):
-        with self._lock:
-            return self._tracks.get(token)
-
-
-REGISTRY = TrackRegistry()
-
-
-# Download Manager for background tasks
-DOWNLOADS = {}
-DL_LOCK = threading.Lock()
+REGISTRY = TrackRegistry(DOWNLOAD_DIR)
 
 
 def detect_real_quality(song_info: SongInfo, source: str) -> dict:
@@ -390,106 +256,94 @@ class _NullProgress:
     def __getattr__(self, _): return lambda *a, **k: None
 
 
-def _safe_search(client, keyword, url, bucket, progress):
-    try:
+# 限制实际执行和等待调度的音源数量。耗时网络请求结束后才归还名额。
+_SEARCH_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=12, thread_name_prefix='search')
+_SEARCH_SLOTS = threading.BoundedSemaphore(36)
+_AUDIO_SLOTS = threading.BoundedSemaphore(2)
+
+
+def _search_source(source, keyword, bucket, stop, deadline):
+    if stop.is_set() or time.monotonic() >= deadline:
+        return
+    client = MANAGER.get_client(source)
+    urls = client._constructsearchurls(keyword=keyword, rule={}, request_overrides={})
+    for url in urls:
+        if stop.is_set() or time.monotonic() >= deadline:
+            break
         client._search(keyword=keyword, search_url=url, request_overrides={},
-                       song_infos=bucket, progress=progress)
-    except Exception:
-        pass
-
-
-def _drain(buckets, cursors, source, seen, lock, emit):
-    emitted = 0
-    for i, bucket in enumerate(buckets):
-        while cursors[i] < len(bucket):
-            song_info = bucket[cursors[i]]
-            cursors[i] += 1
-            if not isinstance(song_info, SongInfo) or not song_info.with_valid_download_url:
-                continue
-            with lock:
-                dedup_key = f"{song_info.song_name}_{song_info.singers}_{song_info.file_size}"
-                if dedup_key in seen:
-                    continue
-                seen.add(dedup_key)
-            token = REGISTRY.add(song_info, source)
-            emit('result', track_to_payload(song_info, token, source))
-            emitted += 1
-    return emitted
+                       song_infos=bucket, progress=_NullProgress())
 
 
 def search_stream(keyword, sources):
-    out = queue.Queue()
+    def event(name, **data):
+        return f'event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n'
+
+    pending = {}
     seen = set()
-    lock = threading.Lock()
-    active_count = {'n': 0}
-
-    def emit(event, data):
-        out.put(f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n")
-
-    def run_source(source):
-        try:
-            client = MANAGER.get_client(source)
-            progress = _NullProgress()
+    stop = threading.Event()
+    deadline = time.monotonic() + PER_SOURCE_TIMEOUT
+    try:
+        for source in dict.fromkeys(s for s in sources if s in SUPPORTED_SOURCES):
+            yield event('source_start', source=source, label=SUPPORTED_SOURCES[source]['label'])
+            if not _SEARCH_SLOTS.acquire(blocking=False):
+                yield event('source_error', source=source, message='搜索繁忙，请稍后重试')
+                continue
+            bucket = []
             try:
-                search_urls = client._constructsearchurls(keyword=keyword, rule={}, request_overrides={})
-            except Exception as err:
-                emit('source_error', {'source': source, 'message': str(err)})
-                return
+                future = _SEARCH_POOL.submit(_search_source, source, keyword, bucket, stop, deadline)
+            except Exception:
+                _SEARCH_SLOTS.release()
+                raise
+            future.add_done_callback(lambda _: _SEARCH_SLOTS.release())
+            pending[source] = (future, bucket, 0, 0)
 
-            buckets = [[] for _ in search_urls]
-            threads = []
-            for i, url in enumerate(search_urls):
-                t = threading.Thread(target=_safe_search, args=(client, keyword, url, buckets[i], progress), daemon=True)
-                t.start()
-                threads.append(t)
-
-            deadline = time.time() + PER_SOURCE_TIMEOUT
-            cursors = [0] * len(buckets)
-            count = 0
-            while True:
-                drained = _drain(buckets, cursors, source, seen, lock, emit)
-                count += drained
-                alive = any(t.is_alive() for t in threads)
-                if not alive or time.time() > deadline:
-                    break
+        # 在 SSE 请求线程增量读取结果，不再为每个平台和分页各建一层线程。
+        while pending:
+            for source, (future, bucket, cursor, count) in list(pending.items()):
+                done = future.done()
+                while cursor < len(bucket):
+                    song = bucket[cursor]
+                    cursor += 1
+                    if not isinstance(song, SongInfo) or not song.with_valid_download_url:
+                        continue
+                    # 流式结果只需元数据。不要等到整个音源搜索结束才释放已返回的内容。
+                    song.downloaded_contents = None
+                    key = (str(song.song_name), str(song.singers), str(song.file_size))
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    token = REGISTRY.add(song, source)
+                    count += 1
+                    yield event('result', **track_to_payload(song, token, source))
+                if done or time.monotonic() >= deadline:
+                    del pending[source]
+                    if not done:
+                        future.cancel()
+                    if done and future.exception():
+                        yield event('source_error', source=source, message='音源搜索失败，请稍后重试')
+                    else:
+                        yield event('source_done', source=source, count=count, timed_out=not done)
+                else:
+                    pending[source] = (future, bucket, cursor, count)
+            if pending:
                 time.sleep(0.1)
-
-            count += _drain(buckets, cursors, source, seen, lock, emit)
-            timed_out = any(t.is_alive() for t in threads)
-            emit('source_done', {'source': source, 'count': count, 'timed_out': timed_out})
-        except Exception as err:
-            emit('source_error', {'source': source, 'message': str(err)})
-        finally:
-            with lock:
-                active_count['n'] -= 1
-                if active_count['n'] == 0:
-                    out.put(None)
-
-    valid_sources = [s for s in sources if s in SUPPORTED_SOURCES]
-    if not valid_sources:
-        yield 'event: done\ndata: {"count": 0}\n\n'
-        return
-
-    active_count['n'] = len(valid_sources)
-    for source in valid_sources:
-        emit('source_start', {'source': source, 'label': SUPPORTED_SOURCES[source]['label']})
-        threading.Thread(target=run_source, args=(source,), daemon=True).start()
-
-    total = 0
-    while True:
-        msg = out.get()
-        if msg is None:
-            break
-        if msg.startswith('event: result'):
-            total += 1
-        yield msg
-    yield f'event: done\ndata: {{"count": {total}}}\n\n'
+    finally:
+        stop.set()
+        for future, *_ in pending.values():
+            future.cancel()
+    yield event('done', count=len(seen))
 
 
 # Flask App
 app = Flask(__name__, static_folder=None, template_folder=STATIC_DIR)
 # 保留静态目录挂载后的热更新行为，首页模板更新后也能直接刷新生效。
 app.config['TEMPLATES_AUTO_RELOAD'] = True
+
+
+def register_playlist(song_infos, source):
+    songs = list(song_infos or [])
+    tokens = REGISTRY.add_batch((song, source) for song in songs)
+    return [track_to_payload(song, token, source) for song, token in zip(songs, tokens)]
 
 
 def chart_track_to_payload(track, source):
@@ -563,6 +417,7 @@ def api_search_stream():
 
 def transcode_audio(input_bytes: bytes, target_format: str = 'mp3') -> bytes:
     target_format = target_format.lower().lstrip('.')
+    import av
     inp_buffer = io.BytesIO(input_bytes)
     out_buffer = io.BytesIO()
 
@@ -1502,6 +1357,7 @@ def api_stream(token):
         }), 403
 
     song = entry['song_info']
+    previous_ts = getattr(song, '_direct_url_ts', None)
     url = resolve_instant_stream(song, entry)
 
     if not url or not str(url).startswith('http'):
@@ -1523,6 +1379,9 @@ def api_stream(token):
         else:
             orig_ext = 'mp3'
     song.ext = orig_ext
+    if getattr(song, '_direct_url_ts', None) != previous_ts:
+        REGISTRY.update(token, download_url=song.download_url, ext=song.ext,
+                        _direct_url_ts=song._direct_url_ts)
 
     # 在线试听：直接 302 重定向至 CDN，让浏览器原生硬解流式播放，彻底免除反代二次中转缓冲、避免 WSGI chunked 协议冲突与海外地域封锁！
     # 注意：必须禁止缓存该 302，否则直链过期后浏览器会复用旧的跳转目标，导致点了播放没有任何声音
@@ -1533,6 +1392,17 @@ def api_stream(token):
         resp.headers['Expires'] = '0'
         return resp
 
+    if is_download and (embed_lyric or target_format not in {'', 'original', orig_ext}):
+        if not _AUDIO_SLOTS.acquire(blocking=False):
+            return jsonify(error='音频处理繁忙，请稍后重试'), 503, {'Retry-After': '5'}
+        try:
+            return _proxy_audio(song, url, orig_ext, is_download, embed_lyric, target_format)
+        finally:
+            _AUDIO_SLOTS.release()
+    return _proxy_audio(song, url, orig_ext, is_download, embed_lyric, target_format)
+
+
+def _proxy_audio(song, url, orig_ext, is_download, embed_lyric, target_format):
     # 规范化 upstream_headers，根据真实直链域名配置，坚决避免跨平台 referer 引发 CDN 403 Forbidden
     upstream_headers = {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -1647,12 +1517,8 @@ def api_cover(token):
     # 已有地址若明显无效（如专辑 mid 缺失拼出的 M000.jpg），重新解析而不是直接下发死链
     if (not url.startswith('http')) or (('gtimg.cn' in url) and not is_valid_qq_cover(url)):
         url = resolve_fast_cover(s_name, s_singers, s_id, s_album)
-        if url:
-            song.cover_url = url
-            REGISTRY._save_cache()
-        else:
-            song.cover_url = ''
-            REGISTRY._save_cache()
+        REGISTRY.update(token, cover_url=url or '')
+        if not url:
             return default_cover_response()
 
     # 规范反盗链 Referer 请求头
@@ -1677,8 +1543,7 @@ def api_cover(token):
         pass
 
     # 源站取图失败：清掉失效地址，下次请求会重新解析；本次先给默认封面
-    song.cover_url = ''
-    REGISTRY._save_cache()
+    REGISTRY.update(token, cover_url='')
     return default_cover_response()
 
 
@@ -1705,8 +1570,7 @@ def api_lyric(token):
     if not lyric and (song_name or song_id):
         lyric = resolve_fast_lrc(song_name, singers, song_id=song_id, source=source)
         if lyric and song:
-            song.lyric = lyric
-            REGISTRY._save_cache()
+            REGISTRY.update(token, lyric=lyric)
 
     print(f"[Lyric API] Response: has_lyric={bool(lyric)}, length={len(lyric)} chars", flush=True)
 
@@ -1907,10 +1771,7 @@ def api_parse_playlist():
             fast_res = fast_parse_netease_playlist(url)
             if fast_res:
                 final_title, song_infos = fast_res
-                tracks = []
-                for song_info in (song_infos or []):
-                    token = REGISTRY.add(song_info, 'NeteaseMusicClient')
-                    tracks.append(track_to_payload(song_info, token, 'NeteaseMusicClient'))
+                tracks = register_playlist(song_infos, 'NeteaseMusicClient')
                 return jsonify({
                     'source': 'NeteaseMusicClient',
                     'source_label': '网易云音乐',
@@ -1936,10 +1797,7 @@ def api_parse_playlist():
             except concurrent.futures.TimeoutError:
                 return jsonify({'error': f'{source_label}歌单解析超时（超过12秒），源站响应缓慢，请稍后重试或检查链接是否有效'}), 200
 
-        tracks = []
-        for song_info in (song_infos or []):
-            token = REGISTRY.add(song_info, source)
-            tracks.append(track_to_payload(song_info, token, source))
+        tracks = register_playlist(song_infos, source)
 
         if not tracks:
             return jsonify({'error': f'未在{source_label}歌单中提取到有效曲目，请检查歌单是否公开或链接是否有效'}), 200
@@ -1967,7 +1825,6 @@ def api_activate_playlist():
     if not isinstance(raw_tracks, list) or not raw_tracks:
         return jsonify({'error': '无效的歌单曲目数据'}), 400
 
-    activated_tracks = []
     song_info_list = []
     for t in raw_tracks:
         song_name = str(t.get('song_name') or '未知曲目').strip()
@@ -1979,34 +1836,10 @@ def api_activate_playlist():
         cover_url = str(t.get('cover_url') or '').strip()
         ext = str(t.get('ext') or '').strip()
 
-        # 构建轻量级 SongInfo，绝不预先发起任何耗时的网络直链请求，0 毫秒完成！
-        song_info = SongInfo(
-            source=source,
-            raw_data={
-                'search': {
-                    'songname': song_name,
-                    'singers': singers,
-                    'album': album,
-                    'mid': identifier,
-                    'songmid': identifier,
-                    'songid': identifier,
-                    'cover_url': cover_url,
-                    'duration': duration,
-                },
-                'download': {},
-                'lyric': {}
-            }
-        )
-        song_info.identifier = identifier
-        song_info.song_name = song_name
-        song_info.singers = singers
-        song_info.album = album
-        song_info.duration = duration
-        if cover_url:
-            song_info.cover_url = cover_url
-        if ext and ext.lower() not in {'none', 'null'}:
-            song_info.ext = ext
-
+        # 解析和歌词接口优先读取 identifier，无需再创建三份平台 ID 和原始响应。
+        song_info = SongInfo(source=source, identifier=identifier, song_name=song_name,
+                             singers=singers, album=album, duration=duration, cover_url=cover_url,
+                             ext=ext if ext.lower() not in {'', 'none', 'null'} else None)
         song_info_list.append((song_info, source))
 
     tokens = REGISTRY.add_batch(song_info_list)
@@ -2181,10 +2014,21 @@ def api_download_local():
     def do_download():
         try:
             client = MANAGER.get_client(source)
+            if not song.with_valid_download_url:
+                url = resolve_instant_stream(song, entry)
+                if not url:
+                    return
+                song.download_url = url
+                song.download_url_status = {'ok': True}
+                song.ext = song.ext or sniff_audio_ext(url)
             client.download(song_infos=[song])
         except Exception as e:
             print(f"Download error: {e}")
+        finally:
+            _AUDIO_SLOTS.release()
 
+    if not _AUDIO_SLOTS.acquire(blocking=False):
+        return jsonify(error='音频处理繁忙，请稍后重试'), 503, {'Retry-After': '5'}
     threading.Thread(target=do_download, daemon=True).start()
     return jsonify({'success': True, 'message': '已加入后台下载队列'})
 
@@ -2296,11 +2140,11 @@ app.register_blueprint(create_direct_download_blueprint(
 
 
 def run_server(host='127.0.0.1', port=5050, work_dir=None):
-    global DOWNLOAD_DIR, REGISTRY_CACHE_FILE
+    global DOWNLOAD_DIR
     if work_dir:
         DOWNLOAD_DIR = os.path.abspath(work_dir)
         os.makedirs(DOWNLOAD_DIR, exist_ok=True)
-        REGISTRY_CACHE_FILE = os.path.join(DOWNLOAD_DIR, '.track_registry.json')
+        REGISTRY.set_directory(DOWNLOAD_DIR)
     app.run(host=host, port=port, threaded=True, debug=False)
 
 

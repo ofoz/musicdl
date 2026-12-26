@@ -1,9 +1,11 @@
 """短期跨设备同步：六位数字码供手动输入，长令牌保留旧链接兼容。"""
+import json
 import re
 import secrets
 import threading
 import time
 import uuid
+import zlib
 from flask import Blueprint, jsonify, request
 
 
@@ -13,6 +15,7 @@ class SyncSessions:
         self.clock = clock or time.time
         self._entries = {}
         self._requests = {}
+        self._cleanup_timer = None
         self._lock = threading.Lock()
 
     def _clean(self, now):
@@ -21,7 +24,21 @@ class SyncSessions:
         for key in [key for key, value in self._requests.items() if value[0] + 60 <= now]:
             self._requests.pop(key, None)
 
+    def _expire(self):
+        with self._lock:
+            self._cleanup_timer = None
+            self._clean(self.clock())
+            self._schedule_cleanup()
+
+    def _schedule_cleanup(self):
+        if self._entries and self._cleanup_timer is None:
+            delay = min(item['expires_at'] for item in self._entries.values()) - self.clock()
+            self._cleanup_timer = threading.Timer(max(1, delay), self._expire)
+            self._cleanup_timer.daemon = True
+            self._cleanup_timer.start()
+
     def create(self, data):
+        payload = zlib.compress(json.dumps(data, ensure_ascii=False, separators=(',', ':')).encode(), level=1)
         with self._lock:
             now = self.clock()
             self._clean(now)
@@ -35,15 +52,16 @@ class SyncSessions:
             token = uuid.uuid4().hex[:12]
             while token in self._entries:
                 token = uuid.uuid4().hex[:12]
-            entry = {'data': data, 'expires_at': now + self.ttl}
+            entry = {'data': payload, 'expires_at': now + self.ttl}
             self._entries[code] = self._entries[token] = entry
+            self._schedule_cleanup()
             return code, token
 
     def get(self, token):
         with self._lock:
             self._clean(self.clock())
             entry = self._entries.get(token)
-            return entry['data'] if entry else None
+        return json.loads(zlib.decompress(entry['data'])) if entry else None
 
     def allow_lookup(self, client):
         with self._lock:
